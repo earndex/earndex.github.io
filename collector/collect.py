@@ -79,8 +79,14 @@ def fetch_search(terms):
                         found.add(item["universeId"])
         except Exception as e:
             log(f"  search '{term}' skipped: {e}")
-        time.sleep(0.5)
+        time.sleep(20)  # Roblox allows only a few searches a minute
     return found
+
+
+def turn(terms, now, per_run):
+    """A different few search terms each run, so all of them get used over a day or two."""
+    start = int(now.timestamp() // (3 * 3600)) * per_run % len(terms) if terms else 0
+    return [terms[(start + i) % len(terms)] for i in range(min(per_run, len(terms)))]
 
 
 def batched(ids, url, size=50):
@@ -145,7 +151,7 @@ def run(data=ROOT / "data", now=None):
         sys.exit("Roblox returned no charts. Nothing was saved.")
     log("Charts: " + ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
     listed = {g for ids in charts.values() for g in ids}
-    found = fetch_search(cfg["search_terms"])
+    found = fetch_search(turn(cfg["search_terms"], now, 3))
     old = sorted((int(i) for i in known), key=lambda i: -latest.get("playing", {}).get(str(i), 0))
     ids = list(dict.fromkeys([*sorted(listed), *old, *sorted(found)]))
     # Leave room for new discoveries even when the list is full.
