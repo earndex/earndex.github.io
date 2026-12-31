@@ -39,7 +39,7 @@ async function fetchGames(ids, likes = {}) {
     const pic = Object.fromEntries((icons.data || []).map(i => [i.targetId, i.imageUrl]));
     for (const g of info.data || []) {
       const vpd = (g.playing || 0) * D.vpp, created = (g.created || "").slice(0, 10);
-      known.set(String(g.id), { id: String(g.id), live: true, name: g.name || "Untitled", place: g.rootPlaceId, creator: g.creator?.name, genre: g.genre_l1 || "Not set", sub: g.genre_l2 || "", created, updated: (g.updated || "").slice(0, 10), icon: pic[g.id],
+      known.set(String(g.id), { id: String(g.id), live: true, about: g.description || "", name: g.name || "Untitled", place: g.rootPlaceId, creator: g.creator?.name, genre: g.genre_l1 || "Not set", sub: g.genre_l2 || "", created, updated: (g.updated || "").slice(0, 10), icon: pic[g.id],
         playing: g.playing || 0, visits: g.visits || 0, fav: g.favoritedCount || 0, likes: likes[g.id] ?? null, d1: null, d7: null, vpd, hours: 0, measured: false, rev: ["low", "mid", "high"].map(k => Math.round(vpd * 30 * D.rpv[k])),
         charts: {}, rank: null, days: [], series: [], age: created ? Math.floor((Date.now() - Date.parse(created)) / 864e5) : null });
     }
@@ -115,11 +115,34 @@ function info(g) {
 addEventListener("scroll", hideTip, { passive: true });
 addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
 
-// Screenshots load only when a game is first opened.
-let shots;
-const loadShots = () => shots ??= fetch("shots.json").then(r => r.ok ? r.json() : {}).catch(() => ({}));
+// A short summary from the creator's own description: skips update news, codes, controls and requests for likes.
+const NOISE = /https?:|\.gg\b|@|#\w|\b(codes?|likes?|liking|favou?rit\w*|follow|subscribe|join (the|our|us|my)|community|discord|twitter|tiktok|youtube|updates?|updated|new|event|christmas|holiday|limited|credits?|inspired by|developed|created by|made by|premium|benefits|supports?|devices?|headphones|recommend\w*|graphics|disclaimer|warning|tags|thanks?|badge|award\w*|winner|current(ly)?|coming soon|notify|bugs?|version|admin|utc|played? on|controller|click|press|hold|tap|equip|scripted|old|ai generated|group|invite|controls?|name was)\b|^\W*\w{1,3}(\+\w)? (- |\()|(,.*){6}/i;
+function summary(text, name) {
+  const out = []; let size = 0;
+  for (const line of (text || "").split(/[\r\n]+/)) {
+    const clean = line.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f\u20e3]/gu, " ").replace(/\s+/g, " ").replace(/ ([,.!?])/g, "$1").replace(/^[\s\W]+(?=[\p{L}\d])/u, "").trim();
+    for (let s of clean.split(/(?<=[.!?…])\s+/)) {
+      s = s.replace(/[\s:|,–—-]+$/, "").replace(/!+/g, "!");
+      const letters = s.replace(/[^\p{L}]/gu, ""), caps = letters.replace(/[^\p{Lu}]/gu, "").length / (letters.length || 1), words = s.split(" ").length;
+      if (words < 3 || letters.length < 12 || caps > 0.5 || NOISE.test(s) || /:$/.test(clean) || (/^welcome to\b/i.test(s) && !/[,.] ?\S/.test(s) && s.length < 60) || s.toLowerCase() === (name || "").toLowerCase()) continue;
+      if (size && size + s.length > 170) return out.join(" ");
+      if (s.length > 220) s = s.slice(0, 200).replace(/\s+\S*$/, "") + "…";
+      s = s[0].toUpperCase() + s.slice(1);
+      out.push(/[.!?…"”)]$/.test(s) ? s : s + "."); size += s.length;
+      if (size > 110 || out.length === 4) return out.join(" ");
+    }
+  }
+  return out.join(" ");
+}
+
+// Screenshots and descriptions load only when a game is first opened.
+const files = {}, load = name => files[name] ??= fetch(name).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+async function describe(g, line) {
+  const text = summary(g.about ?? (await load("about.json"))[g.id], g.name);
+  text ? line.textContent = text : line.remove();
+}
 async function pictures(g, box) {
-  let urls = (await loadShots())[g.id];
+  let urls = (await load("shots.json"))[g.id];
   if (!urls && g.live) urls = await relay("thumbnails", `v1/games/multiget/thumbnails?universeIds=${g.id}&countPerUniverse=3&defaults=true&size=768x432&format=Png&isCircular=false`).then(r => (r.data?.[0]?.thumbnails || []).map(t => t.imageUrl)).catch(() => []);
   urls = (urls || []).filter(https);
   if (!urls.length) { box.remove(); return; }
@@ -185,11 +208,13 @@ function open(g) {
   hideTip();
   const shotBox = el("div", { class: "shots" });
   pictures(g, shotBox);
+  const line = el("p", { class: "about" });
+  describe(g, line);
   const fact = (k, v) => el("div", {}, el("dt", {}, k), el("dd", {}, v)), label = () => saved.has(g.id) ? "Remove from saved" : "Save";
   const save = el("button", { type: "button", onclick: () => { saved.has(g.id) ? saved.delete(g.id) : saved.add(g.id); try { localStorage.setItem("saved", JSON.stringify([...saved])); } catch {} save.textContent = label(); draw(); } }, label());
   $("pbody").replaceChildren(
     el("div", { class: "ptop" }, icon(g), el("div", {}, el("h2", { id: "pname" }, g.name), el("p", {}, `By ${g.creator || "unknown creator"}`), el("p", {}, g.genre + (g.sub ? `, ${g.sub}` : "")))),
-    shotBox,
+    line, shotBox,
     el("div", { class: "money" }, el("h3", {}, "Estimated monthly earnings"), ...explain(g)),
     el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
     el("h3", {}, "Players over time"), lineChart(g),
@@ -203,7 +228,7 @@ function csv() {
   const cell = v => { v = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
   const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Robux earnings per month, low", "Robux earnings per month, middle", "Robux earnings per month, high", "$ earnings per month, middle", "Earning rank", "Created", "Likes %", "Visits", "Link"],
     ...rows().map(g => [g.name, g.creator, g.genre, g.playing, g.d1, g.d7, ...g.rev, Math.round(g.rev[1] * D.usd), g.rank, g.created, g.likes, g.visits, `https://www.roblox.com/games/${g.place}`])];
-  const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: `devpayday-${D.time.slice(0, 10)}.csv` });
+  const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: `earndex-${D.time.slice(0, 10)}.csv` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 

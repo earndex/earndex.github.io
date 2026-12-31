@@ -89,7 +89,8 @@ dl.est div{padding:8px 0;border-color:var(--tintline);align-items:baseline}
 dl.est dt{color:var(--ink)}dl.est dd{font-size:17px;font-weight:700}
 .note{margin:0;font-size:14px;color:var(--soft)}.note+.note{margin-top:4px}
 .money h3{margin:0 0 4px;font-weight:500;font-size:14px;color:var(--soft)}
-.shots{margin-top:20px;min-height:120px}
+.about{margin:16px 0 0;min-height:1.5em}
+.shots{margin-top:16px;min-height:120px}
 .shots .main{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;background:var(--field)}
 .thumbs{display:flex;gap:8px;margin-top:8px}
 .thumbs button{padding:0;border:2px solid transparent;border-radius:8px;background:none;width:96px;cursor:pointer;overflow:hidden}
