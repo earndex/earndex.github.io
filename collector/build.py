@@ -35,6 +35,38 @@ def visits_per_day(points, now):
     return (max(0, pts[-1][2] - pts[0][2]) / hours * 24, hours) if hours >= 0.15 else None
 
 
+def earnings_model(paid, ranked, visits):
+    """What a game at each earning rank makes in a month, in dollars.
+
+    Roblox publishes the average yearly payout of its top 10, 100 and 1,000 creators, and ranks the top earning
+    games. Rank r earns top * r ** -slope, with both numbers solved so the curve pays out exactly what the top 10
+    and the next 90 were paid. Games outside the ranking must earn less than its last place (cap); visits decide how much less,
+    with half set so the 900 biggest of them together make what ranks 101 to 1,000 were paid.
+    """
+    ten, ninety, rest = paid["top_10"] * 10, paid["top_100"] * 100 - paid["top_10"] * 10, paid["top_1000"] * 1000 - paid["top_100"] * 100
+    share = lambda a, lo, hi: sum(r ** -a for r in range(lo, hi + 1))
+    lo, hi = 0.1, 5
+    for _ in range(60):
+        slope = (lo + hi) / 2
+        lo, hi = (slope, hi) if share(slope, 1, 10) / share(slope, 11, 100) < ten / ninety else (lo, slope)
+    top = ten / 12 / share(slope, 1, 10)
+    cap = top * (ranked + 1) ** -slope  # the best a game just outside the ranking can do
+    biggest, lo, hi = sorted(visits, reverse=True)[:900], 1, 1e12
+    for _ in range(80):
+        half = (lo * hi) ** 0.5
+        lo, hi = (half, hi) if sum(cap * v / (v + half) for v in biggest) > rest / 12 else (lo, half)
+    return {"top": round(top), "slope": round(slope, 4), "cap": round(cap), "half": round(half), "ranked": ranked}
+
+
+def estimate(m, rank, visits):
+    """(low, middle, high) dollars a month. A ranked game can be half to double; an unranked one can never pass the cap."""
+    if rank:
+        mid = m["top"] * rank ** -m["slope"]
+        return mid / 2, mid, mid * 2
+    mid = m["cap"] * visits / (visits + m["half"])
+    return mid / 4, mid, min(mid * 4, m["cap"])
+
+
 def summarise(data, cfg):
     games = json.loads((data / "games.json").read_text("utf-8"))
     latest = json.loads((data / "latest.json").read_text("utf-8"))
@@ -55,7 +87,9 @@ def summarise(data, cfg):
     for chart, ids in latest["charts"].items():
         for i, gid in enumerate(ids, 1):
             ranks[str(gid)][chart] = i
-    rpv, out = cfg["robux_per_visit"], []
+    usd, out = cfg["devex_usd_per_robux"], []
+    board = next((ids for name, ids in latest["charts"].items() if "earning" in name.lower()), [])
+    place = {str(g): i for i, g in enumerate(board, 1)}
     for gid in latest["playing"]:
         g, r, pts = games[gid], last[gid], points[gid]
         measured = visits_per_day(pts, now)
@@ -68,13 +102,15 @@ def summarise(data, cfg):
             "likes": round(up / (up + down) * 100) if up + down >= 20 else None,
             "d1": change(pts, now, 1), "d7": change(pts, now, 7),
             "vpd": round(vpd), "measured": hours >= 20, "hours": round(hours, 1),
-            "rev": [round(vpd * 30 * rpv[k]) for k in ("low", "mid", "high")],
-            "charts": ranks.get(gid, {}), "history": [[int(t.timestamp() // 60), p, v] for t, p, v in pts if t >= now - timedelta(days=90)],
+            "charts": ranks.get(gid, {}), "rank": place.get(gid), "history": [[int(t.timestamp() // 60), p, v] for t, p, v in pts if t >= now - timedelta(days=90)],
         })
     out.sort(key=lambda g: -g["playing"])
+    model = earnings_model(cfg["creator_payouts"]["average_usd_per_year"], len(board), [g["vpd"] * 30 for g in out if not g["rank"]])
+    for g in out:
+        g["rev"] = [round(x / usd) for x in estimate(model, g["rank"], g["vpd"] * 30)]
     first = min((p[0][0] for p in points.values()), default=now)
     return {"time": latest["time"], "since": first.strftime("%Y-%m-%d"), "target": cfg["target_robux_per_month"],
-            "rpv": rpv, "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "vpp": cfg["visits_per_day_per_player_online"], "charts": list(latest["charts"]), "games": out}
+            "model": model, "payouts": cfg["creator_payouts"]["period"], "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "vpp": cfg["visits_per_day_per_player_online"], "charts": list(latest["charts"]), "games": out}
 
 
 def build(data=ROOT / "data", dist=ROOT / "dist"):

@@ -166,6 +166,8 @@ def run(data=ROOT / "data", now=None):
     charts = fetch_charts(cfg)
     if not charts:
         sys.exit("Roblox returned no charts. Nothing was saved.")
+    if not any("earning" in k.lower() for k in charts):  # keep the last known earning ranks rather than lose them
+        charts.update({k: v for k, v in latest.get("charts", {}).items() if "earning" in k.lower()})
     log("Charts: " + ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
     listed = {g for ids in charts.values() for g in ids} | set(cfg.get("always_track", []))
     found = fetch_search(turn(cfg["search_terms"], now, 3))

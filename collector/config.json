@@ -2,9 +2,12 @@
   "country": "all",
   "always_track": [],
   "max_games": 2000,
-  "keep_raw_days": 7,
+  "keep_raw_days": 14,
   "search_terms": ["simulator", "tycoon", "obby", "survival", "tower defense", "horror", "incremental", "roleplay", "steal", "grow", "escape", "battlegrounds", "co-op", "lava"],
-  "robux_per_visit": { "low": 0.15, "mid": 0.45, "high": 1.3 },
+  "creator_payouts": {
+    "period": "12 months to 30 June 2026",
+    "average_usd_per_year": { "top_10": 65700000, "top_100": 10800000, "top_1000": 1400000 }
+  },
   "roblox_cut": 0.30,
   "devex_usd_per_robux": 0.0038,
   "visits_per_day_per_player_online": 100,
