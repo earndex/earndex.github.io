@@ -203,7 +203,7 @@ function csv() {
   const cell = v => { v = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
   const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Robux earnings per month, low", "Robux earnings per month, middle", "Robux earnings per month, high", "$ earnings per month, middle", "Earning rank", "Created", "Likes %", "Visits", "Link"],
     ...rows().map(g => [g.name, g.creator, g.genre, g.playing, g.d1, g.d7, ...g.rev, Math.round(g.rev[1] * D.usd), g.rank, g.created, g.likes, g.visits, `https://www.roblox.com/games/${g.place}`])];
-  const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: `roblox-games-${D.time.slice(0, 10)}.csv` });
+  const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: `devpayday-${D.time.slice(0, 10)}.csv` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
