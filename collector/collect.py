@@ -185,11 +185,13 @@ def run(data=ROOT / "data", now=None):
     icons = {i["targetId"]: i.get("imageUrl") for i in batched(ids, lambda s: q("https://thumbnails.roblox.com/v1/games/icons", universeIds=s, size="150x150", format="Png", returnPolicy="PlaceHolder"))}
 
     rows, playing, updated = [], {}, {}
+    about = load(data / "about.json", {})
     for g in details:
         gid = str(g["id"])
         v = votes.get(g["id"], {})
         rows.append([gid, g.get("playing") or 0, g.get("visits") or 0, g.get("favoritedCount") or 0, v.get("upVotes") or 0, v.get("downVotes") or 0])
         playing[gid], updated[gid] = g.get("playing") or 0, (g.get("updated") or "")[:10]
+        about[gid] = (g.get("description") or "")[:700]
         known[gid] = {
             "name": g.get("name") or "Untitled", "place": g.get("rootPlaceId"),
             "creator": (g.get("creator") or {}).get("name"), "created": (g.get("created") or "")[:10],
@@ -202,6 +204,7 @@ def run(data=ROOT / "data", now=None):
         w.writerow(FIELDS)
         w.writerows(rows)
     save_lines(data / "games.json", known)
+    save_lines(data / "about.json", about)
     (data / "latest.json").write_text(json.dumps({
         "time": now.isoformat(timespec="minutes"), "charts": charts, "playing": playing, "updated": updated,
         "icons": {str(k): v for k, v in icons.items() if v}}, separators=(",", ":")), "utf-8")

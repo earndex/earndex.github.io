@@ -95,6 +95,8 @@ def build(data=ROOT / "data", dist=ROOT / "dist"):
     if (data / "shots.json").exists():
         shots = json.loads((data / "shots.json").read_text("utf-8"))
         (dist / "shots.json").write_text(json.dumps({k: v["urls"] for k, v in shots.items()}, separators=(",", ":")), "utf-8")
+    if (data / "about.json").exists():
+        shutil.copy(data / "about.json", dist / "about.json")
     print("Built", dist)
 
 
