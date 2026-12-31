@@ -89,13 +89,16 @@ const icon = g => https(g.icon) ? el("img", { src: g.icon, alt: "", loading: "la
 const trend = n => n == null ? "na" : n > 0 ? "up" : n < 0 ? "down" : "";
 const usd = n => "$" + compact(n);
 
+const span = g => `${usd(g.rev[0] * D.usd)} to ${usd(g.rev[2] * D.usd)}`;
+const trust = g => g.rank ? "Fair" : g.live || g.pace >= 1.3 ? "Very rough" : "Rough";
+
 // The estimate as three rows, then one sentence on how it works.
 function explain(g) {
   const row = (k, v, c, how) => el("div", {}, el("dt", {}, k + " ", how ? el("small", {}, `(${how})`) : null), el("dd", { class: c }, v));
   const m = D.model, sure = g.measured ? "" : !g.hours ? " Rough, from the players online right now." : " Gets better after a full day of tracking.";
   return [
     el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", robux(g.rev[1]), "robux", `after ${Math.round(D.cut * 100)}% cut`), row("In dollars", usd(g.rev[1] * D.usd), "usd", `1 Robux = $${D.usd}`)),
-    el("p", { class: "note" }, `Likely between ${usd(g.rev[0] * D.usd)} and ${usd(g.rev[2] * D.usd)}.${g.rank ? "" : sure}`),
+    el("p", { class: "note" }, `${trust(g)} estimate. Likely ${span(g)}.${g.rank ? "" : sure}`),
     el("p", { class: "note" }, g.rank ? `Based on its real earning rank on Roblox, #${g.rank}, and the payouts Roblox publishes.` : m.ranked ? g.pace >= 1.3 ? `Growing fast. Roblox ranks games on the last 7 days and this one is not in the top ${m.ranked} yet, so the figure is raised to match its pace today.` : `Not among Roblox's top ${m.ranked} earners, so it makes less than about ${usd(m.cap)}. Its visits decide how much less.` : "Based on its visits.")];
 }
 const tip = $("tip");
@@ -177,7 +180,7 @@ function draw() {
     el("td", { class: "phone big", "data-l": "Players online" }, full(g.playing)),
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
     el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big robux" }, robux(g.rev[1]))),
-    el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g))),
+    el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g)), el("span", { class: "range" }, span(g))),
     el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : D.model.ranked ? `Below ${D.model.ranked}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
     el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));

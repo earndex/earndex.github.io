@@ -122,3 +122,5 @@ button:disabled{cursor:default}
 .stats{display:flex;flex-wrap:wrap;gap:4px 22px;margin:12px 0 0;font-size:14px;color:var(--soft)}.stats b{color:var(--ink);font-variant-numeric:tabular-nums}
 .stats+.note{margin-top:10px}
 @media(max-width:640px){.spans{margin-left:-10px}.cards button{padding:9px 10px}.cards span{font-size:13px}.cards b{font-size:16px}.cards i{grid-column:1/-1}}
+.range{display:block;font-size:13px;color:var(--soft);white-space:nowrap;padding-right:26px}
+@media(max-width:640px){.range{padding:0}}
