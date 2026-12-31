@@ -1,4 +1,4 @@
-# DevPayday
+# Earndex
 
 A free dashboard of Roblox games you can sort and filter by players, growth, age, genre and estimated earnings. GitHub collects new data about every 3 hours and publishes the page. No server, password or API key is needed.
 
@@ -18,7 +18,7 @@ Growth over 1 day needs 2 days of data, and growth over 7 days needs 8 days. Pas
 | Chart positions, including any earnings chart | Roblox |
 | Robux a month | **Estimate.** Visits a day x 30 x Robux per visit |
 
-The default Robux per visit is 0.15 (low), 0.45 (middle) and 1.3 (high). Independent trackers and developers have published figures from about 0.03 to over 2, so a real game can fall outside the range. "About" means less than a day of visits has been measured for that game, so the figure can be off by the time of day.
+The default Robux per visit is 0.15 (low), 0.45 (middle) and 1.3 (high). Independent trackers and developers have published figures from about 0.03 to over 2, so a real game can fall outside the range. Until a game has a full day of measured visits, its figure can be off by the time of day. The i beside each amount says so.
 
 Robux figures are what the creator receives after Roblox's 30% cut. Dollars are those Robux at the standard DevEx rate of $0.0038, before tax. Cashing out needs at least 30,000 Earned Robux, and some US sales to verified adults pay a higher rate. If Roblox changes its rates, edit `roblox_cut` and `devex_usd_per_robux` in the settings.
 
