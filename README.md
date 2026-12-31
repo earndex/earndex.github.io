@@ -1,6 +1,6 @@
 # Earndex
 
-A free dashboard of Roblox games you can sort and filter by players, growth, age, genre and estimated earnings. GitHub collects new data about every 3 hours and publishes the page. No server, password or API key is needed.
+A free dashboard of Roblox games you can sort and filter by players, growth, age, genre and estimated earnings. GitHub collects new data about every hour and publishes the page. No server, password or API key is needed.
 
 ## Turn it on
 
@@ -16,9 +16,14 @@ Growth over 1 day needs 2 days of data, and growth over 7 days needs 8 days. Pas
 |---|---|
 | Players, visits, favorites, likes, creation date | Roblox |
 | Chart positions, including any earnings chart | Roblox |
-| Robux a month | **Estimate.** Visits a day x 30 x Robux per visit |
+| Robux a month | **Estimate.** From the real earning rank and the creator payouts Roblox publishes |
+| Average session | **Estimate.** Players online divided by new visits a minute |
 
-The default Robux per visit is 0.15 (low), 0.45 (middle) and 1.3 (high). Independent trackers and developers have published figures from about 0.03 to over 2, so a real game can fall outside the range. Until a game has a full day of measured visits, its figure can be off by the time of day. The i beside each amount says so.
+Roblox said its top 10 creators were paid $65.7 million each on average in the 12 months to 30 June 2026, the top 100 $10.8 million and the top 1,000 $1.4 million. One smooth curve is fitted to the top 10 and top 100 figures and gives an amount for each place in Roblox's Top Earning chart.
+
+A game outside that chart must earn less than its last place. Its visits decide how much less, set so that these games together match what ranks 101 to 1,000 were paid.
+
+Limits: the payouts are per creator, and some creators own several games; they cover the past year, not this month; and rank tells the order, not the gap between neighbours. So a ranked game is shown as half to double the figure.
 
 Robux figures are what the creator receives after Roblox's 30% cut. Dollars are those Robux at the standard DevEx rate of $0.0038, before tax. Cashing out needs at least 30,000 Earned Robux, and some US sales to verified adults pay a higher rate. If Roblox changes its rates, edit `roblox_cut` and `devex_usd_per_robux` in the settings.
 
@@ -34,7 +39,7 @@ The DevEx calculator converts between Robux and dollars at the rates above.
 
 ## Change settings
 
-Edit `collector/config.json`: search terms, how many games to track, the Robux per visit figures and your monthly target.
+Edit `collector/config.json`: search terms, how many games to track and the published creator payouts. Update the payouts when Roblox announces new ones.
 
 ## Run on your computer
 
