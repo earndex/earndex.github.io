@@ -20,9 +20,14 @@ try { saved = new Set(JSON.parse(localStorage.getItem("saved") || "[]")); } catc
 // label, value to sort by, 1 = smallest first
 const SORTS = {
   players: ["Most players", g => g.playing, -1], growth: ["Fastest growing", g => growth && g[growth], -1], earn: ["Top earnings", g => g.rev[1], -1],
-  rank: ["Earning rank", g => g.rank, 1], newest: ["Newest", g => g.age, 1], likes: ["Most liked", g => g.likes, -1],
+  rank: ["Earning rank", g => rankOf(g), 1], newest: ["Newest", g => g.age, 1], likes: ["Most liked", g => g.likes, -1],
 };
-const FIELDS = ["q", "genre", "players", "earn", "age"];
+const FIELDS = ["q", "genre", "country", "players", "earn", "age"];
+// With a country chosen, ranks are for Robux spent by players in that country.
+let places = null;
+const inThe = n => /^(United|Neth|Phil)/.test(n) ? "the " + n : n;
+const here = () => D.countries?.[$("country").value], rankOf = g => places ? places.get(g.id) ?? null : g.rank;
+function setCountry() { const c = here(); places = c ? new Map(c.ids.map((id, i) => [String(id), i + 1])) : null; }
 const between = (v, r) => { if (!r) return true; const [a, b] = r.split("-"); return v >= +a && (b === "" || v < +b); };
 
 // Live lookup of any Roblox game. Browsers cannot ask Roblox directly, so this goes through RoProxy,
@@ -80,7 +85,7 @@ const searchAll = text => run(async current => {
 function rows() {
   if (live) return live;
   const f = Object.fromEntries(FIELDS.map(k => [k, $(k).value.trim()])), q = linkId(f.q) || /roblox\.com/i.test(f.q) ? "" : f.q.toLowerCase(), [, val, dir] = SORTS[$("sort").value];
-  return D.games.filter(g => (!q || `${g.name} ${g.creator}`.toLowerCase().includes(q)) && (!f.genre || g.genre === f.genre) && between(g.playing, f.players) && between(g.rev[1], f.earn)
+  return D.games.filter(g => (!q || `${g.name} ${g.creator}`.toLowerCase().includes(q)) && (!f.genre || g.genre === f.genre) && (!places || places.has(g.id)) && between(g.playing, f.players) && between(g.rev[1], f.earn)
       && (!f.age || (g.age != null && g.age <= +f.age)) && (!$("saved").checked || saved.has(g.id)))
     .sort((a, b) => { const x = val(a), y = val(b); return x == null || y == null ? (x == null) - (y == null) || b.playing - a.playing : (x - y) * dir || b.playing - a.playing; });
 }
@@ -172,7 +177,7 @@ function robux(n) {
 }
 
 function draw() {
-  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Robux earnings/mo (est.)", "$ earnings/mo (est.)", "Earning rank", "Created", "Likes"];
+  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Robux earnings/mo (est.)", "$ earnings/mo (est.)", places ? "Rank in country" : "Earning rank", "Created", "Likes"];
   $("head").replaceChildren(...cols.map(c => el("th", { scope: "col", class: c === "Likes" || c === "Earning rank" ? "opt" : "" }, c)));
   const list = rows();
   $("body").replaceChildren(...list.slice(0, shown).map(g => el("tr", { onclick: () => open(g) },
@@ -181,7 +186,7 @@ function draw() {
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
     el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big robux" }, robux(g.rev[1]))),
     el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g)), el("span", { class: "range" }, span(g))),
-    el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : D.model.ranked ? `Below ${D.model.ranked}` : "–"),
+    places && !live ? el("td", { class: "phone big", "data-l": "Rank in country" }, `#${rankOf(g)}`) : el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : D.model.ranked ? `Below ${D.model.ranked}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
     el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));
   let active = $("saved").checked;
@@ -189,6 +194,8 @@ function draw() {
   $("clear").hidden = !active;
   if (live) $("clear").hidden = false;
   $("clear").textContent = live ? "Back to tracked games" : "Clear filters";
+  $("where").hidden = !places || !!live;
+  $("where").textContent = places ? `Ranked by Robux spent in ${inThe(here().name)} over the last 7 days, top ${places.size}. Players and earnings are worldwide.` : "";
   const text = $("q").value.trim();
   $("all").hidden = !!live || text.length < 2 || !!linkId(text);
   $("all").textContent = `Search all of Roblox for “${text.length > 24 ? text.slice(0, 24) + "…" : text}”`;
@@ -303,17 +310,19 @@ function open(g) {
   pictures(g, shotBox);
   const line = el("p", { class: "about" });
   describe(g, line);
+  const best = Object.values(D.countries || {}).map(v => ({ name: v.name, at: v.ids.indexOf(+g.id) + 1 })).filter(b => b.at).sort((a, b) => a.at - b.at).slice(0, 4);
   const growthBox = el("div", { class: "growth" });
   growthChart(g, growthBox);
   const fact = (k, v) => el("div", {}, el("dt", {}, k), el("dd", {}, v)), label = () => saved.has(g.id) ? "Remove from saved" : "Save";
   const save = el("button", { type: "button", onclick: () => { saved.has(g.id) ? saved.delete(g.id) : saved.add(g.id); try { localStorage.setItem("saved", JSON.stringify([...saved])); } catch {} save.textContent = label(); draw(); } }, label());
-  $("pbody").replaceChildren(
+  $("pbody").replaceChildren(...[
     el("div", { class: "ptop" }, icon(g), el("div", {}, el("h2", { id: "pname" }, g.name), el("p", {}, `By ${g.creator || "unknown creator"}`), el("p", {}, g.genre + (g.sub ? `, ${g.sub}` : "")))),
     line, shotBox,
     el("div", { class: "money" }, el("h3", {}, "Estimated monthly earnings"), ...explain(g)),
     el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank} on Roblox` : D.model.ranked ? `Below top ${D.model.ranked}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
+    best.length ? el("p", { class: "note best" }, `Ranks highest for spending in ${best.map(b => `${inThe(b.name)} #${b.at}`).join(", ")}.`) : null,
     growthBox,
-    el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close")));
+    el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close"))].filter(Boolean));
   $("panel").showModal();
   $("panel").scrollTop = 0;
 }
@@ -321,8 +330,8 @@ function open(g) {
 function csv() {
   // A leading = + - @ would run as a formula in Excel, so it is neutralised.
   const cell = v => { v = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
-  const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Robux earnings per month, low", "Robux earnings per month, middle", "Robux earnings per month, high", "$ earnings per month, middle", "Earning rank", "Created", "Likes %", "Visits", "Link"],
-    ...rows().map(g => [g.name, g.creator, g.genre, g.playing, g.d1, g.d7, ...g.rev, Math.round(g.rev[1] * D.usd), g.rank, g.created, g.likes, g.visits, `https://www.roblox.com/games/${g.place}`])];
+  const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Robux earnings per month, low", "Robux earnings per month, middle", "Robux earnings per month, high", "$ earnings per month, middle", places ? `Rank in ${here().name}` : "Earning rank", "Created", "Likes %", "Visits", "Link"],
+    ...rows().map(g => [g.name, g.creator, g.genre, g.playing, g.d1, g.d7, ...g.rev, Math.round(g.rev[1] * D.usd), rankOf(g), g.created, g.likes, g.visits, `https://www.roblox.com/games/${g.place}`])];
   const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: `earndex-${D.time.slice(0, 10)}.csv` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -369,6 +378,9 @@ $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
   $("fresh").textContent = `Updated ${when}.` + (hours > 12 ? " This is older than expected. Check the Actions tab on GitHub." : growth ? "" : " Growth figures appear after two days of tracking.");
   $("genre").append(...[...new Set(D.games.map(g => g.genre))].sort().map(x => el("option", { value: x }, x)));
   $("sort").append(...Object.entries(SORTS).filter(([k]) => (k !== "growth" || growth) && (k !== "rank" || chart)).map(([k, v]) => el("option", { value: k }, v[0])));
+  $("country").append(...Object.entries(D.countries || {}).map(([k, v]) => el("option", { value: k }, v.name)));
+  $("country").parentNode.hidden = !Object.keys(D.countries || {}).length;
+  $("country").addEventListener("input", () => { setCountry(); if (places) $("sort").value = "rank"; });
   for (const k of [...FIELDS, "sort", "saved"]) $(k).addEventListener("input", () => { live = null; lookup++; say(""); shown = 50; draw(); });
   $("q").addEventListener("input", () => {
     const t = $("q").value.trim(), id = linkId(t);
@@ -378,7 +390,7 @@ $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
   $("q").addEventListener("keydown", e => { const t = $("q").value.trim(); if (e.key !== "Enter") return; e.preventDefault(); const id = linkId(t); if (id) openLink(id); else if (t.length > 1) searchAll(t); });
   $("all").onclick = () => searchAll($("q").value.trim());
   $("clear").onclick = () => {
-    live = null; lookup++; say(""); for (const k of FIELDS) $(k).value = ""; $("saved").checked = false; shown = 50; draw(); };
+    live = null; lookup++; say(""); for (const k of FIELDS) $(k).value = ""; setCountry(); $("saved").checked = false; shown = 50; draw(); };
   $("csv").onclick = csv;
   $("more").onclick = () => { shown += 50; draw(); };
   $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
