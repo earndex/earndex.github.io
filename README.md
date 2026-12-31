@@ -1,4 +1,4 @@
-# Roblox game tracker
+# DevPayday
 
 A free dashboard of Roblox games you can sort and filter by players, growth, age, genre and estimated earnings. GitHub collects new data about every 3 hours and publishes the page. No server, password or API key is needed.
 
