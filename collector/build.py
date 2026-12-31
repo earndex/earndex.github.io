@@ -39,19 +39,17 @@ def summarise(data, cfg):
     games = json.loads((data / "games.json").read_text("utf-8"))
     latest = json.loads((data / "latest.json").read_text("utf-8"))
     now = datetime.fromisoformat(latest["time"])
-    points, last, daily = defaultdict(list), {}, defaultdict(dict)
+    points, last = defaultdict(list), {}
     for f in sorted((data / "daily").glob("*.csv")):
-        noon = parse_time(f.stem + "T1200")
+        late = parse_time(f.stem + "T2100")  # the saved visit count is from the last snapshot of that day
         with f.open(newline="") as fh:
             for r in csv.DictReader(fh):
-                points[r["id"]].append((noon, int(r["avg"]), int(r["visits"])))
-                daily[r["id"]][f.stem] = [int(r["avg"])]
+                points[r["id"]].append((late, int(r["avg"]), int(r["visits"])))
     for f in sorted((data / "snapshots").glob("*.csv")):
         t = parse_time(f.stem)
         with f.open(newline="") as fh:
             for r in csv.DictReader(fh):
                 points[r["id"]].append((t, int(r["playing"]), int(r["visits"])))
-                daily[r["id"]].setdefault(f.stem[:10], []).append(int(r["playing"]))
                 last[r["id"]] = r
     ranks = defaultdict(dict)
     for chart, ids in latest["charts"].items():
@@ -63,7 +61,6 @@ def summarise(data, cfg):
         measured = visits_per_day(pts, now)
         vpd, hours = measured or (int(r["playing"]) * cfg["visits_per_day_per_player_online"], 0)
         up, down = int(r["up"]), int(r["down"])
-        days = sorted(daily[gid])[-90:]
         out.append({
             "id": gid, "name": g["name"], "place": g["place"], "creator": g["creator"], "genre": g["genre"], "sub": g["subgenre"],
             "created": g["created"], "updated": latest["updated"].get(gid), "first": g["first_seen"], "icon": latest["icons"].get(gid),
@@ -72,7 +69,7 @@ def summarise(data, cfg):
             "d1": change(pts, now, 1), "d7": change(pts, now, 7),
             "vpd": round(vpd), "measured": hours >= 20, "hours": round(hours, 1),
             "rev": [round(vpd * 30 * rpv[k]) for k in ("low", "mid", "high")],
-            "charts": ranks.get(gid, {}), "days": days, "series": [round(mean(daily[gid][d])) for d in days],
+            "charts": ranks.get(gid, {}), "history": [[int(t.timestamp() // 60), p, v] for t, p, v in pts if t >= now - timedelta(days=90)],
         })
     out.sort(key=lambda g: -g["playing"])
     first = min((p[0][0] for p in points.values()), default=now)
@@ -91,7 +88,12 @@ def build(data=ROOT / "data", dist=ROOT / "dist"):
         html = html.replace(f'"{name}"', f'"{name}?v={hashlib.sha256((dist / name).read_bytes()).hexdigest()[:8]}"')
     page.write_text(html, "utf-8")
     if (data / "latest.json").exists():
-        (dist / "data.json").write_text(json.dumps(summarise(data, cfg), ensure_ascii=False, separators=(",", ":")), "utf-8")
+        view = summarise(data, cfg)
+        # One small file per game (time in minutes, players, visits), so the main list stays quick to load.
+        (dist / "history").mkdir()
+        for g in view["games"]:
+            (dist / "history" / f"{g['id']}.json").write_text(json.dumps(g.pop("history"), separators=(",", ":")), "utf-8")
+        (dist / "data.json").write_text(json.dumps(view, ensure_ascii=False, separators=(",", ":")), "utf-8")
     if (data / "shots.json").exists():
         shots = json.loads((data / "shots.json").read_text("utf-8"))
         (dist / "shots.json").write_text(json.dumps({k: v["urls"] for k, v in shots.items()}, separators=(",", ":")), "utf-8")
