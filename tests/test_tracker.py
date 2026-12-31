@@ -32,6 +32,9 @@ class FakeRoblox:
         hours = (self.t - NOW).total_seconds() / 3600
         if u.path.endswith("/votes"):
             return {"data": [{"id": i, "upVotes": 90, "downVotes": 10} for i in ids]}
+        if u.path.endswith("/multiget/thumbnails"):
+            self.shot_calls = getattr(self, "shot_calls", 0) + 1
+            return {"data": [{"universeId": i, "thumbnails": [{"state": "Completed", "imageUrl": f"https://x/s{i}.png"}, {"state": "Blocked", "imageUrl": None}]} for i in ids]}
         if u.path.endswith("/icons"):
             return {"data": [{"targetId": i, "imageUrl": f"https://x/{i}.png"} for i in ids]}
         return {"data": [{"id": i, "rootPlaceId": i * 10, "name": f"Game {i}", "creator": {"name": "Dev"}, "playing": int(1000 * i * (1 + (hours >= 168))),
@@ -79,6 +82,11 @@ class Tracker(unittest.TestCase):
         self.go(0)
         g = self.go(3)
         self.assertEqual((g["2"]["vpd"], g["2"]["hours"], g["2"]["measured"]), (48000, 3.0, False))
+
+    def test_screenshots_are_kept_and_not_refetched_every_run(self):
+        self.go(0); self.go(3)
+        self.assertEqual(json.loads((self.dir / "shots.json").read_text())["1"]["urls"], ["https://x/s1.png"])
+        self.assertEqual(self.fake.shot_calls, 1)
 
     def test_one_bad_id_does_not_lose_the_batch(self):
         got = collect.batched([1, 99, 2, 3], lambda s: "https://games.roblox.com/v1/games?universeIds=" + s)
