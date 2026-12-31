@@ -34,17 +34,51 @@ function rows() {
 
 const icon = g => https(g.icon) ? el("img", { src: g.icon, alt: "", loading: "lazy" }) : el("span", { class: "noimg" });
 const trend = n => n == null ? "na" : n > 0 ? "up" : n < 0 ? "down" : "";
+const usd = n => "$" + compact(n);
+
+const basis = g => g.measured ? "Visits a month, measured" : !g.hours ? "Visits a month, rough guess" : `Visits a month, from the last ${g.hours < 1.5 ? Math.round(g.hours * 60) + " minutes" : Math.round(g.hours) + " hours"}`;
+
+// The sum behind an amount, one line per step.
+function sums(g) {
+  const month = g.vpd * 30, robux = g.rev[1], spent = robux / (1 - D.cut), line = (k, v, c) => el("div", { class: c || "" }, el("dt", {}, k), el("dd", {}, v));
+  return [
+    el("dl", { class: "sums" },
+      line(basis(g), compact(month)),
+      line("Players spend per visit", `${(D.rpv.mid / (1 - D.cut)).toFixed(2)} Robux`),
+      line("Total player spending", `${compact(spent)} Robux`),
+      line(`Roblox keeps ${Math.round(D.cut * 100)}%`, `− ${compact(spent - robux)} Robux`),
+      line("Creator receives", `${compact(robux)} Robux`, "total"),
+      line(`Cashed out at $${D.usd} each`, usd(robux * D.usd), "total")),
+    el("p", {}, `Likely range: ${compact(g.rev[0])} to ${compact(g.rev[2])} Robux, or ${usd(g.rev[0] * D.usd)} to ${usd(g.rev[2] * D.usd)}. Before tax. Spending per visit is a typical figure, not this game's own.`)];
+}
+const tip = $("tip");
+function hint(node, g) {
+  const show = () => {
+    tip.replaceChildren(...sums(g)); tip.hidden = false;
+    const r = node.getBoundingClientRect(), t = tip.getBoundingClientRect(), below = r.bottom + 8 + t.height <= innerHeight;
+    tip.style.left = Math.max(12, Math.min(innerWidth - t.width - 12, r.right - t.width)) + "px";
+    tip.style.top = (below ? r.bottom + 8 : Math.max(12, r.top - t.height - 8)) + "px";
+  };
+  const hide = () => { tip.hidden = true; };
+  Object.assign(node, { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide, tabIndex: 0 });
+  node.setAttribute("aria-describedby", "tip"); node.classList.add("hint");
+  return node;
+}
+addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
+addEventListener("keydown", e => { if (e.key === "Escape") tip.hidden = true; });
+
 const money = g => (g.measured ? "" : "about ") + compact(g.rev[1]);
 
 function draw() {
-  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Est. monthly Robux", "Earning rank", "Created", "Likes"];
+  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Monthly Robux (est.)", "Monthly USD (est.)", "Earning rank", "Created", "Likes"];
   $("head").replaceChildren(...cols.map(c => el("th", { scope: "col", class: c === "Likes" || c === "Earning rank" ? "opt" : "" }, c)));
   const list = rows();
   $("body").replaceChildren(...list.slice(0, shown).map(g => el("tr", { onclick: () => open(g) },
     el("td", {}, el("button", { type: "button", class: "game" }, icon(g), el("span", {}, el("span", { class: "n" }, g.name), el("span", { class: "s" }, g.genre)))),
     el("td", { class: "phone big", "data-l": "Players online" }, full(g.playing)),
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
-    el("td", { class: "phone", "data-l": "Est. monthly Robux" }, el("span", { class: "big" }, money(g))),
+    el("td", { class: "phone", "data-l": "Monthly Robux (est.)" }, hint(el("span", { class: "big" }, money(g)), g)),
+    el("td", { class: "phone", "data-l": "Monthly USD (est.)" }, hint(el("span", { class: "big" }, usd(g.rev[1] * D.usd)), g)),
     el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
     el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));
@@ -68,22 +102,23 @@ function lineChart(g) {
   svg.append(s("text", { x: L, y: H - 4 }, date(g.days[0])), s("text", { x: W - 8, y: H - 4, "text-anchor": "end" }, date(g.days.at(-1))));
   svg.append(s("polyline", { points: g.series.map((v, i) => x(i) + "," + y(v)).join(" "), fill: "none", stroke: "var(--blue)", "stroke-width": 2, "stroke-linejoin": "round" }));
   const dot = s("circle", { r: 5, fill: "var(--blue)", stroke: "var(--page)", "stroke-width": 2, visibility: "hidden" }); svg.append(dot);
-  const tip = el("div", { class: "tip", hidden: "" }), box = el("div", { class: "chart" }, svg, tip);
+  const mark = el("div", { class: "tip", hidden: "" }), box = el("div", { class: "chart" }, svg, mark);
   box.onpointermove = e => {
     const r = svg.getBoundingClientRect(), i = Math.max(0, Math.min(g.series.length - 1, Math.round(((e.clientX - r.left) / r.width * W - L) / (W - L - 8) * (g.series.length - 1))));
     dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(g.series[i])); dot.setAttribute("visibility", "visible");
-    tip.hidden = false; tip.textContent = `${date(g.days[i])}: ${full(g.series[i])}`; tip.style.left = Math.max(16, Math.min(82, x(i) / W * 100)) + "%";
+    mark.hidden = false; mark.textContent = `${date(g.days[i])}: ${full(g.series[i])}`; mark.style.left = Math.max(16, Math.min(82, x(i) / W * 100)) + "%";
   };
-  box.onpointerleave = () => { tip.hidden = true; dot.setAttribute("visibility", "hidden"); };
+  box.onpointerleave = () => { mark.hidden = true; dot.setAttribute("visibility", "hidden"); };
   return box;
 }
 
 function open(g) {
+  tip.hidden = true;
   const fact = (k, v) => el("div", {}, el("dt", {}, k), el("dd", {}, v)), label = () => saved.has(g.id) ? "Remove from saved" : "Save";
   const save = el("button", { type: "button", onclick: () => { saved.has(g.id) ? saved.delete(g.id) : saved.add(g.id); try { localStorage.setItem("saved", JSON.stringify([...saved])); } catch {} save.textContent = label(); draw(); } }, label());
   $("pbody").replaceChildren(
     el("div", { class: "ptop" }, icon(g), el("div", {}, el("h2", { id: "pname" }, g.name), el("p", {}, `By ${g.creator || "unknown creator"}`), el("p", {}, g.genre + (g.sub ? `, ${g.sub}` : "")))),
-    el("div", { class: "money" }, el("p", {}, "Estimated monthly earnings"), el("p", { class: "big" }, `${compact(g.rev[0])} to ${compact(g.rev[2])} Robux`), el("p", { class: "s" }, g.measured ? "Based on measured visits." : "Rough for now. It improves after a day of tracking.")),
+    el("div", { class: "money" }, el("h3", {}, "Estimated monthly earnings"), ...sums(g)),
     el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
     el("h3", {}, "Players over time"), lineChart(g),
     el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close")));
@@ -93,8 +128,8 @@ function open(g) {
 function csv() {
   // A leading = + - @ would run as a formula in Excel, so it is neutralised.
   const cell = v => { v = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
-  const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Monthly Robux low", "Monthly Robux middle", "Monthly Robux high", "Earning rank", "Created", "Likes %", "Visits", "Link"],
-    ...rows().map(g => [g.name, g.creator, g.genre, g.playing, g.d1, g.d7, ...g.rev, g.rank, g.created, g.likes, g.visits, `https://www.roblox.com/games/${g.place}`])];
+  const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Monthly Robux low", "Monthly Robux middle", "Monthly Robux high", "Monthly USD middle", "Earning rank", "Created", "Likes %", "Visits", "Link"],
+    ...rows().map(g => [g.name, g.creator, g.genre, g.playing, g.d1, g.d7, ...g.rev, Math.round(g.rev[1] * D.usd), g.rank, g.created, g.likes, g.visits, `https://www.roblox.com/games/${g.place}`])];
   const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: `roblox-games-${D.time.slice(0, 10)}.csv` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
@@ -111,6 +146,7 @@ function csv() {
     $("empty").textContent = "The first snapshot has not been collected. In your GitHub repository, open Actions, choose Track Roblox games, then Run workflow. Refresh this page when it finishes.";
     return;
   }
+  D.cut ??= 0.3; D.usd ??= 0.0038;
   const chart = D.charts.find(c => /earning|gross/i.test(c)), now = Date.parse(D.time), hours = (Date.now() - now) / 36e5;
   for (const g of D.games) { g.age = g.created ? Math.floor((now - Date.parse(g.created)) / 864e5) : null; g.rank = chart ? g.charts[chart] ?? null : null; }
   growth = D.games.some(g => g.d7 != null) ? "d7" : D.games.some(g => g.d1 != null) ? "d1" : null;
