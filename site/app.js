@@ -89,7 +89,7 @@ function explain(g) {
   const row = (k, v, c) => el("div", {}, el("dt", {}, k), el("dd", { class: c }, v));
   const sure = g.measured ? "" : !g.hours ? " Rough guess from the players online right now." : " Gets more accurate after a full day of tracking.";
   return [
-    el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", compact(g.rev[1]), "robux"), row("In dollars", usd(g.rev[1] * D.usd), "usd")),
+    el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", robux(g.rev[1]), "robux"), row("In dollars", usd(g.rev[1] * D.usd), "usd")),
     el("p", { class: "note" }, `Likely between ${usd(g.rev[0] * D.usd)} and ${usd(g.rev[2] * D.usd)}.${sure}`),
     el("p", { class: "note" }, `Assumes ${D.rpv.mid} Robux per visit after Roblox's ${Math.round(D.cut * 100)}% cut, and $${D.usd} per Robux.`)];
 }
@@ -131,7 +131,7 @@ async function pictures(g, box) {
   })));
 }
 
-const money = g => (g.measured ? "" : "about ") + compact(g.rev[1]);
+const robux = n => "R$ " + compact(n);
 
 function draw() {
   const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Robux earnings/mo (est.)", "$ earnings/mo (est.)", "Earning rank", "Created", "Likes"];
@@ -141,7 +141,7 @@ function draw() {
     el("td", {}, el("button", { type: "button", class: "game" }, icon(g), el("span", {}, el("span", { class: "n" }, g.name), el("span", { class: "s" }, g.genre)))),
     el("td", { class: "phone big", "data-l": "Players online" }, full(g.playing)),
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
-    el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big robux" }, money(g))),
+    el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big robux" }, robux(g.rev[1]))),
     el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g))),
     el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
