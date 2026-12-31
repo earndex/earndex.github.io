@@ -6,7 +6,10 @@
   "search_terms": ["simulator", "tycoon", "obby", "survival", "tower defense", "horror", "incremental", "roleplay", "steal", "grow", "escape", "battlegrounds", "co-op", "lava"],
   "creator_payouts": {
     "period": "12 months to 30 June 2026",
-    "average_usd_per_year": { "top_10": 65700000, "top_100": 10800000, "top_1000": 1400000 }
+    "average_usd_per_year": { "top_10": 65700000, "top_100": 10800000, "top_1000": 1400000 },
+    "total_usd_that_year": 1700000000,
+    "latest_quarter": "July to September 2026",
+    "latest_quarter_total_usd": 403000000
   },
   "roblox_cut": 0.30,
   "devex_usd_per_robux": 0.0038,

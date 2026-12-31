@@ -57,13 +57,20 @@ def fetch_charts(cfg):
         token = page.get("nextSortsPageToken")
         if not token:
             break
-    if not any("earning" in name.lower() for name in charts):
-        try:  # The earnings chart matters most, so ask for it by name if the pages missed it.
-            page = get(q(api + "get-sort-content", sessionId=session, sortId="top-earning", device="computer", country=cfg["country"]))
-            if organic(page.get("games")):
-                charts[page.get("sortDisplayName") or "Top Earning"] = organic(page["games"])
-        except Exception as e:
-            log(f"  earnings chart missing: {e}")
+    try:  # The charts page shows about 100 earners; the full list has nearly 500, across every device and country.
+        ranked, name, token = [], "Top Earning", None
+        for _ in range(12):
+            page = get(q(api + "get-sort-content", sessionId=session, sortId="top-earning", device="all", country="all", pageToken=token))
+            ranked += organic(page.get("games"))
+            name, token = page.get("sortDisplayName") or name, page.get("nextPageToken")
+            if not token:
+                break
+            time.sleep(1)
+        if ranked:
+            charts = {k: v for k, v in charts.items() if "earning" not in k.lower()}
+            charts[name] = list(dict.fromkeys(ranked))
+    except Exception as e:
+        log(f"  full earnings list missing: {e}")
     return charts
 
 
@@ -166,8 +173,10 @@ def run(data=ROOT / "data", now=None):
     charts = fetch_charts(cfg)
     if not charts:
         sys.exit("Roblox returned no charts. Nothing was saved.")
-    if not any("earning" in k.lower() for k in charts):  # keep the last known earning ranks rather than lose them
-        charts.update({k: v for k, v in latest.get("charts", {}).items() if "earning" in k.lower()})
+    # If the full earning list could not be read this time, keep the last one rather than drop most ranks.
+    size = lambda c: max((len(v) for k, v in c.items() if "earning" in k.lower()), default=0)
+    if size(charts) < size(latest.get("charts", {})) / 2:
+        charts = {k: v for k, v in charts.items() if "earning" not in k.lower()} | {k: v for k, v in latest["charts"].items() if "earning" in k.lower()}
     log("Charts: " + ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
     listed = {g for ids in charts.values() for g in ids} | set(cfg.get("always_track", []))
     found = fetch_search(turn(cfg["search_terms"], now, 3))

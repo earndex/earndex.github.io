@@ -35,36 +35,58 @@ def visits_per_day(points, now):
     return (max(0, pts[-1][2] - pts[0][2]) / hours * 24, hours) if hours >= 0.15 else None
 
 
-def earnings_model(paid, ranked, visits):
+def earnings_model(payouts, ranked, visits):
     """What a game at each earning rank makes in a month, in dollars.
 
-    Roblox publishes the average yearly payout of its top 10, 100 and 1,000 creators, and ranks the top earning
-    games. Rank r earns top * r ** -slope, with both numbers solved so the curve pays out exactly what the top 10
-    and the next 90 were paid. Games outside the ranking must earn less than its last place (cap); visits decide how much less,
-    with half set so the 900 biggest of them together make what ranks 101 to 1,000 were paid.
+    Roblox publishes the average yearly payout of its top 10, 100 and 1,000 creators. Ranks 1 to 100 follow
+    top * r ** -slope and later ranks fall by a second slope (tail), solved so the curve pays exactly what those
+    three groups were paid, then scaled to the latest quarter's total. A game outside the ranking must earn less than its
+    last place (cap); visits decide how much less, with half set so these games make what is left of the top 1,000.
     """
-    ten, ninety, rest = paid["top_10"] * 10, paid["top_100"] * 100 - paid["top_10"] * 10, paid["top_1000"] * 1000 - paid["top_100"] * 100
+    paid = payouts["average_usd_per_year"]
+    now = payouts["latest_quarter_total_usd"] / 3 / (payouts["total_usd_that_year"] / 12)
+    ten, ninety, rest = (x / 12 * now for x in (paid["top_10"] * 10, paid["top_100"] * 100 - paid["top_10"] * 10, paid["top_1000"] * 1000 - paid["top_100"] * 100))
+
+    def solve(too_low, lo, hi):
+        for _ in range(80):
+            mid = (lo * hi) ** 0.5
+            lo, hi = (mid, hi) if too_low(mid) else (lo, mid)
+        return mid
     share = lambda a, lo, hi: sum(r ** -a for r in range(lo, hi + 1))
-    lo, hi = 0.1, 5
-    for _ in range(60):
-        slope = (lo + hi) / 2
-        lo, hi = (slope, hi) if share(slope, 1, 10) / share(slope, 11, 100) < ten / ninety else (lo, slope)
-    top = ten / 12 / share(slope, 1, 10)
-    cap = top * (ranked + 1) ** -slope  # the best a game just outside the ranking can do
-    biggest, lo, hi = sorted(visits, reverse=True)[:900], 1, 1e12
-    for _ in range(80):
-        half = (lo * hi) ** 0.5
-        lo, hi = (half, hi) if sum(cap * v / (v + half) for v in biggest) > rest / 12 else (lo, half)
-    return {"top": round(top), "slope": round(slope, 4), "cap": round(cap), "half": round(half), "ranked": ranked}
+    slope = solve(lambda a: share(a, 1, 10) / share(a, 11, 100) < ten / ninety, 0.1, 5)
+    top = ten / share(slope, 1, 10)
+    hundredth = top * 100 ** -slope
+    tail = solve(lambda b: hundredth * sum((r / 100) ** -b for r in range(101, 1001)) > rest, 0.1, 5)
+    m = {"top": top, "slope": slope, "tail": tail, "ranked": ranked}
+    m["cap"] = at_rank(m, ranked + 1)
+    left = sum(at_rank(m, r) for r in range(ranked + 1, 1001))
+    biggest = sorted(visits, reverse=True)[:max(1000 - ranked, 1)]
+    m["half"] = solve(lambda h: sum(m["cap"] * v / (v + h) for v in biggest) > left, 1, 1e12)
+    return m
 
 
-def estimate(m, rank, visits):
+def at_rank(m, r):
+    return m["top"] * r ** -m["slope"] if r <= 100 else m["top"] * 100 ** -m["slope"] * (r / 100) ** -m["tail"]
+
+
+def estimate(m, rank, visits, pace=1):
     """(low, middle, high) dollars a month. A ranked game can be half to double; an unranked one can never pass the cap."""
     if rank:
-        mid = m["top"] * rank ** -m["slope"]
+        mid = at_rank(m, rank)
         return mid / 2, mid, mid * 2
     mid = m["cap"] * visits / (visits + m["half"])
-    return mid / 4, mid, min(mid * 4, m["cap"])
+    return mid / 4 * pace, mid * pace, min(mid * 4, m["cap"]) * pace
+
+
+def week_and_pace(points, per_day, total, now):
+    """(visits in the last 7 days, how many times faster the game runs now than over those 7 days).
+
+    Roblox ranks games by the last 7 days. A game that took off yesterday is judged on its slow days too, so its
+    ceiling is raised by its pace. Before a week of tracking, a game cannot have had more visits this week than ever.
+    """
+    old = [p for p in points if now - timedelta(days=8) <= p[0] <= now - timedelta(days=6.5)]
+    week = points[-1][2] - old[-1][2] if old else min(per_day * 7, total)
+    return max(week, 1), max(1, min(7, per_day * 7 / max(week, 1)))
 
 
 def summarise(data, cfg):
@@ -102,12 +124,14 @@ def summarise(data, cfg):
             "likes": round(up / (up + down) * 100) if up + down >= 20 else None,
             "d1": change(pts, now, 1), "d7": change(pts, now, 7),
             "vpd": round(vpd), "measured": hours >= 20, "hours": round(hours, 1),
-            "charts": ranks.get(gid, {}), "rank": place.get(gid), "history": [[int(t.timestamp() // 60), p, v] for t, p, v in pts if t >= now - timedelta(days=90)],
+            "charts": ranks.get(gid, {}), "week": week_and_pace(pts, vpd, int(r["visits"]), now), "rank": place.get(gid), "history": [[int(t.timestamp() // 60), p, v] for t, p, v in pts if t >= now - timedelta(days=90)],
         })
     out.sort(key=lambda g: -g["playing"])
-    model = earnings_model(cfg["creator_payouts"]["average_usd_per_year"], len(board), [g["vpd"] * 30 for g in out if not g["rank"]])
+    model = earnings_model(cfg["creator_payouts"], len(board), [g["week"][0] * 30 / 7 for g in out if not g["rank"]])
     for g in out:
-        g["rev"] = [round(x / usd) for x in estimate(model, g["rank"], g["vpd"] * 30)]
+        week, pace = g.pop("week")
+        g["rev"] = [round(x / usd) for x in estimate(model, g["rank"], week * 30 / 7, pace)]
+        g["pace"] = round(pace, 2)
     first = min((p[0][0] for p in points.values()), default=now)
     return {"time": latest["time"], "since": first.strftime("%Y-%m-%d"), "target": cfg["target_robux_per_month"],
             "model": model, "payouts": cfg["creator_payouts"]["period"], "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "vpp": cfg["visits_per_day_per_player_online"], "charts": list(latest["charts"]), "games": out}
