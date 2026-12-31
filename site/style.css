@@ -80,7 +80,7 @@ h3{font-size:16px;margin:24px 0 10px}
 }
 #tip{position:fixed;z-index:10;width:min(350px,calc(100vw - 24px));background:var(--tint);border:1px solid var(--tintline);border-radius:12px;padding:12px 18px 14px;box-shadow:0 10px 30px rgba(15,20,32,.2);font-size:15px;pointer-events:none}
 .amount{display:inline-flex;align-items:center;gap:7px}
-.info{position:relative;width:19px;height:19px;flex:none;border:0;border-radius:50%;padding:0;background:var(--field);color:var(--soft);font-size:12px;font-weight:700;line-height:19px;cursor:help}
+.info{position:relative;width:19px;height:19px;flex:none;border:0;border-radius:50%;padding:0;background:var(--field);color:var(--soft);font-size:12px;font-weight:700;line-height:19px;cursor:pointer}
 .info::after{content:"";position:absolute;inset:-12px}
 .info:hover,.info[aria-expanded=true]{background:var(--blue);color:var(--page)}
 .usd{color:var(--up)}.robux{color:var(--blue)}
@@ -104,3 +104,6 @@ dl.est dt{color:var(--ink)}dl.est small{display:inline-block;white-space:nowrap;
   #filters{position:sticky;top:0;z-index:3;background:var(--page);padding:12px 0;height:94px;margin:-12px 0}
   th{top:94px}
 }
+/* Anything clickable shows the hand cursor. */
+a,button,select,input[type=checkbox],label:has(input[type=checkbox]),tbody tr{cursor:pointer}
+button:disabled{cursor:default}
