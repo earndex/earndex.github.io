@@ -37,7 +37,7 @@ class FakeRoblox:
             return {"data": [{"universeId": i, "thumbnails": [{"state": "Completed", "imageUrl": f"https://x/s{i}.png"}, {"state": "Blocked", "imageUrl": None}]} for i in ids]}
         if u.path.endswith("/icons"):
             return {"data": [{"targetId": i, "imageUrl": f"https://x/{i}.png"} for i in ids]}
-        return {"data": [{"id": i, "rootPlaceId": i * 10, "name": f"Game {i}", "description": "Grow a garden. " * 100, "creator": {"name": "Dev"}, "playing": int(1000 * i * (1 + (hours >= 168))),
+        return {"data": [{"id": i, "rootPlaceId": i * 10, "name": f"Game {i}", "description": "Grow a garden. " * 100, "creator": {"name": "Dev"}, "playing": int(1000 * i * (1 + (hours >= 264))),
                           "visits": int(1_000_000 + hours * 1000 * i), "favoritedCount": 5, "created": "2026-12-01T00:00:00Z", "updated": "2026-12-30T00:00:00Z",
                           "genre_l1": "Simulation", "genre_l2": None} for i in ids]}
 
@@ -68,15 +68,14 @@ class Tracker(unittest.TestCase):
         self.assertEqual(g["1"]["likes"], 90)
 
     def test_trends_visits_and_rollup(self):
-        for h in range(0, 24 * 10 + 1, 3):
+        for h in range(0, 24 * 17 + 1, 3):
             g = self.go(h)
         self.assertTrue(g["1"]["measured"])
         self.assertAlmostEqual(g["1"]["vpd"], 24000, delta=5)
-        self.assertEqual(g["1"]["rev"][1], round(24000 * 30 * 0.45))
         self.assertEqual(g["1"]["d7"], 100.0)
         self.assertEqual(g["1"]["d1"], 0.0)
         self.assertEqual(len(list((self.dir / "daily").glob("*.csv"))), 3)
-        self.assertEqual(len({p[0] // 1440 for p in g["1"]["history"]}), 11)
+        self.assertEqual(len({p[0] // 1440 for p in g["1"]["history"]}), 18)
         self.assertEqual(g["1"]["history"], sorted(g["1"]["history"]))
 
     def test_second_snapshot_uses_real_visits(self):
@@ -94,6 +93,23 @@ class Tracker(unittest.TestCase):
         about = json.loads((self.dir / "about.json").read_text())
         self.assertTrue(about["1"].startswith("Grow a garden."))
         self.assertEqual(len(about["1"]), 700)
+
+    def test_estimates_follow_the_real_earning_ranks(self):
+        paid = {"top_10": 65.7e6, "top_100": 10.8e6, "top_1000": 1.4e6}
+        m = build.earnings_model(paid, 98, [1e6 * i for i in range(1, 1200)])
+        by_rank = [build.estimate(m, r, 0)[1] for r in range(1, 101)]
+        self.assertAlmostEqual(sum(by_rank[:10]) * 12 / 657e6, 1, places=2)
+        self.assertAlmostEqual(sum(by_rank) * 12 / 1080e6, 1, places=2)
+        self.assertEqual(by_rank, sorted(by_rank, reverse=True))
+        low, mid, high = build.estimate(m, None, 5e9)  # hugely busy but unranked
+        self.assertLess(mid, by_rank[97]); self.assertLessEqual(high, m["cap"])
+        self.assertLess(build.estimate(m, None, 1e6)[1], build.estimate(m, None, 2e6)[1])
+
+    def test_ranks_reach_the_page(self):
+        g = self.go(0)
+        self.assertEqual((g["2"]["rank"], g["1"]["rank"], g["3"]["rank"]), (1, 2, None))
+        self.assertGreater(g["2"]["rev"][1], g["1"]["rev"][1])
+        self.assertGreater(g["1"]["rev"][1], g["3"]["rev"][1])
 
     def test_one_bad_id_does_not_lose_the_batch(self):
         got = collect.batched([1, 99, 2, 3], lambda s: "https://games.roblox.com/v1/games?universeIds=" + s)
