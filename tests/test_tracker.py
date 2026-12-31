@@ -60,6 +60,7 @@ class Tracker(unittest.TestCase):
         self.assertEqual(set(g), {"1", "2", "3"})
         self.assertIsNone(g["1"]["d1"]); self.assertIsNone(g["1"]["d7"])
         self.assertFalse(g["1"]["measured"])
+        self.assertEqual((g["1"]["vpd"], g["1"]["hours"]), (100000, 0))
         self.assertEqual(g["2"]["charts"], {"Top Playing Now": 2, "Top Earning": 1})
         self.assertEqual(g["1"]["likes"], 90)
 
@@ -73,6 +74,11 @@ class Tracker(unittest.TestCase):
         self.assertEqual(g["1"]["d1"], 0.0)
         self.assertEqual(len(list((self.dir / "daily").glob("*.csv"))), 3)
         self.assertEqual(len(g["1"]["days"]), 11)
+
+    def test_second_snapshot_uses_real_visits(self):
+        self.go(0)
+        g = self.go(3)
+        self.assertEqual((g["2"]["vpd"], g["2"]["hours"], g["2"]["measured"]), (48000, 3.0, False))
 
     def test_one_bad_id_does_not_lose_the_batch(self):
         got = collect.batched([1, 99, 2, 3], lambda s: "https://games.roblox.com/v1/games?universeIds=" + s)
