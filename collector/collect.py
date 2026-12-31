@@ -9,9 +9,14 @@ ROOT = Path(__file__).resolve().parent.parent
 FIELDS = ["id", "playing", "visits", "favorites", "up", "down"]
 
 
-def get(url, tries=5):
+def log(text):
+    print(f"{datetime.now(timezone.utc):%H:%M:%S} {text}", flush=True)
+
+
+def get(url, tries=6):
     """GET JSON. Waits and retries when Roblox is busy; raises on a real error."""
     for attempt in range(tries):
+        wait = 2 ** attempt * 2
         try:
             req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "roblox-game-tracker"})
             with urllib.request.urlopen(req, timeout=30) as r:
@@ -19,10 +24,13 @@ def get(url, tries=5):
         except urllib.error.HTTPError as e:
             if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
                 raise
+            asked = e.headers.get("Retry-After") if e.headers else None
+            wait = min(int(asked), 90) if asked and asked.isdigit() else wait
+            log(f"  Roblox is busy (HTTP {e.code}), waiting {wait} s: {url.split('?')[0]}")
         except (urllib.error.URLError, TimeoutError):
             if attempt == tries - 1:
                 raise
-        time.sleep(2 ** attempt * 2)
+        time.sleep(wait)
 
 
 def q(base, **params):
@@ -45,12 +53,6 @@ def fetch_charts(cfg):
             if not games:
                 continue
             name = s.get("sortDisplayName") or s.get("sortId")
-            try:
-                full = get(q(api + "get-sort-content", sessionId=session, sortId=s.get("sortId"), device="computer", country=cfg["country"]))
-                more = organic(full.get("games"))
-                games = more if len(more) >= len(games) else games
-            except Exception as e:
-                print(f"  short list only for {name}: {e}")
             charts[name] = games
         token = page.get("nextSortsPageToken")
         if not token:
@@ -61,7 +63,7 @@ def fetch_charts(cfg):
             if organic(page.get("games")):
                 charts[page.get("sortDisplayName") or "Top Earning"] = organic(page["games"])
         except Exception as e:
-            print(f"  earnings chart missing: {e}")
+            log(f"  earnings chart missing: {e}")
     return charts
 
 
@@ -76,7 +78,7 @@ def fetch_search(terms):
                     if item.get("universeId"):
                         found.add(item["universeId"])
         except Exception as e:
-            print(f"  search '{term}' skipped: {e}")
+            log(f"  search '{term}' skipped: {e}")
         time.sleep(0.5)
     return found
 
@@ -93,7 +95,7 @@ def batched(ids, url, size=50):
                 half = len(batch) // 2
                 queue[:0] = [batch[:half], batch[half:]]
             else:
-                print(f"  {len(batch)} game(s) skipped: HTTP {e.code}")
+                log(f"  {len(batch)} game(s) skipped: HTTP {e.code}")
         time.sleep(0.3)
     return out
 
@@ -141,7 +143,7 @@ def run(data=ROOT / "data", now=None):
     charts = fetch_charts(cfg)
     if not charts:
         sys.exit("Roblox returned no charts. Nothing was saved.")
-    print("Charts:", ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
+    log("Charts: " + ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
     listed = {g for ids in charts.values() for g in ids}
     found = fetch_search(cfg["search_terms"])
     old = sorted((int(i) for i in known), key=lambda i: -latest.get("playing", {}).get(str(i), 0))
@@ -151,9 +153,11 @@ def run(data=ROOT / "data", now=None):
         fresh = [i for i in sorted(found) if str(i) not in known and i not in listed][:200]
         ids = list(dict.fromkeys([*sorted(listed), *fresh, *old]))[:cfg["max_games"]]
 
+    log(f"Reading {len(ids)} games")
     details = batched(ids, lambda s: q("https://games.roblox.com/v1/games", universeIds=s))
     if not details:
         sys.exit("Roblox returned no game details. Nothing was saved.")
+    log("Reading likes and icons")
     votes = {v["id"]: v for v in batched(ids, lambda s: q("https://games.roblox.com/v1/games/votes", universeIds=s))}
     icons = {i["targetId"]: i.get("imageUrl") for i in batched(ids, lambda s: q("https://thumbnails.roblox.com/v1/games/icons", universeIds=s, size="150x150", format="Png", returnPolicy="PlaceHolder"))}
 
@@ -179,7 +183,7 @@ def run(data=ROOT / "data", now=None):
         "time": now.isoformat(timespec="minutes"), "charts": charts, "playing": playing, "updated": updated,
         "icons": {str(k): v for k, v in icons.items() if v}}, separators=(",", ":")), "utf-8")
     rollup(data, now, cfg["keep_raw_days"])
-    print(f"Saved {len(rows)} games.")
+    log(f"Saved {len(rows)} games.")
 
 
 if __name__ == "__main__":
