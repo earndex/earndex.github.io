@@ -25,8 +25,56 @@ const SORTS = {
 const FIELDS = ["q", "genre", "players", "earn", "age"];
 const between = (v, r) => { if (!r) return true; const [a, b] = r.split("-"); return v >= +a && (b === "" || v < +b); };
 
+// Live lookup of any Roblox game. Browsers cannot ask Roblox directly, so this goes through RoProxy,
+// a free public relay. Only the name or game number typed is sent.
+let live = null, lookup = 0;
+const relay = async (host, path) => { const r = await fetch(`https://${host}.roproxy.com/${path}`, { credentials: "omit", signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Error(r.status); return r.json(); };
+const linkId = t => (t.match(/roblox\.com\/(?:[a-z-]+\/)?games\/(\d+)/i) || t.match(/[?&]placeId=(\d+)/i) || t.match(/^(\d{6,})$/) || [])[1];
+
+async function fetchGames(ids, likes = {}) {
+  const known = new Map(D.games.map(g => [g.id, g])), need = ids.filter(i => !known.has(i));
+  if (need.length) {
+    const list = need.join(",");
+    const [info, icons] = await Promise.all([relay("games", `v1/games?universeIds=${list}`), relay("thumbnails", `v1/games/icons?universeIds=${list}&size=150x150&format=Png&returnPolicy=PlaceHolder`).catch(() => ({ data: [] }))]);
+    const pic = Object.fromEntries((icons.data || []).map(i => [i.targetId, i.imageUrl]));
+    for (const g of info.data || []) {
+      const vpd = (g.playing || 0) * D.vpp, created = (g.created || "").slice(0, 10);
+      known.set(String(g.id), { id: String(g.id), live: true, name: g.name || "Untitled", place: g.rootPlaceId, creator: g.creator?.name, genre: g.genre_l1 || "Not set", sub: g.genre_l2 || "", created, updated: (g.updated || "").slice(0, 10), icon: pic[g.id],
+        playing: g.playing || 0, visits: g.visits || 0, fav: g.favoritedCount || 0, likes: likes[g.id] ?? null, d1: null, d7: null, vpd, hours: 0, measured: false, rev: ["low", "mid", "high"].map(k => Math.round(vpd * 30 * D.rpv[k])),
+        charts: {}, rank: null, days: [], series: [], age: created ? Math.floor((Date.now() - Date.parse(created)) / 864e5) : null });
+    }
+  }
+  return ids.map(i => known.get(i)).filter(Boolean);
+}
+const say = t => { $("msg").hidden = !t; $("msg").textContent = t || ""; };
+async function run(job, waiting) {
+  const mine = ++lookup;
+  say(waiting);
+  try { const t = await job(() => mine === lookup); if (mine === lookup) say(t); }
+  catch { if (mine === lookup) say("Live lookup is not responding right now. Try again in a minute."); }
+}
+const openLink = place => run(async current => {
+  const tracked = D.games.find(g => String(g.place) === place);
+  if (tracked) { open(tracked); return ""; }
+  const u = await relay("apis", `universes/v1/places/${place}/universe`);
+  const [g] = u.universeId ? await fetchGames([String(u.universeId)]) : [];
+  if (!g) return "No public game was found at that link. Check the link and try again.";
+  if (current()) { live = [g]; draw(); open(g); }
+  return "";
+}, "Looking up that game");
+const searchAll = text => run(async current => {
+  const page = await relay("apis", `search-api/omni-search?${new URLSearchParams({ searchQuery: text, sessionId: crypto.randomUUID(), pageType: "all" })}`);
+  const found = (page.searchResults || []).flatMap(x => x.contents || []).filter(x => x.universeId && !x.isSponsored).slice(0, 30);
+  const likes = Object.fromEntries(found.map(x => { const n = (x.totalUpVotes || 0) + (x.totalDownVotes || 0); return [x.universeId, n >= 20 ? Math.round(x.totalUpVotes / n * 100) : null]; }));
+  const games = found.length ? await fetchGames([...new Set(found.map(x => String(x.universeId)))], likes) : [];
+  if (!games.length) return `Roblox has no games matching “${text}”.`;
+  if (current()) { live = games; draw(); }
+  return "";
+}, "Searching all of Roblox");
+
 function rows() {
-  const f = Object.fromEntries(FIELDS.map(k => [k, $(k).value.trim()])), q = f.q.toLowerCase(), [, val, dir] = SORTS[$("sort").value];
+  if (live) return live;
+  const f = Object.fromEntries(FIELDS.map(k => [k, $(k).value.trim()])), q = linkId(f.q) || /roblox\.com/i.test(f.q) ? "" : f.q.toLowerCase(), [, val, dir] = SORTS[$("sort").value];
   return D.games.filter(g => (!q || `${g.name} ${g.creator}`.toLowerCase().includes(q)) && (!f.genre || g.genre === f.genre) && between(g.playing, f.players) && between(g.rev[1], f.earn)
       && (!f.age || (g.age != null && g.age <= +f.age)) && (!$("saved").checked || saved.has(g.id)))
     .sort((a, b) => { const x = val(a), y = val(b); return x == null || y == null ? (x == null) - (y == null) || b.playing - a.playing : (x - y) * dir || b.playing - a.playing; });
@@ -36,16 +84,14 @@ const icon = g => https(g.icon) ? el("img", { src: g.icon, alt: "", loading: "la
 const trend = n => n == null ? "na" : n > 0 ? "up" : n < 0 ? "down" : "";
 const usd = n => "$" + compact(n);
 
-// The estimate in plain words.
+// The estimate as three rows, then one sentence on how it works.
 function explain(g) {
-  const step = (...t) => el("li", {}, ...t), b = t => el("b", {}, t);
+  const row = (k, v, c) => el("div", {}, el("dt", {}, k), el("dd", { class: c }, v));
+  const sure = g.measured ? "" : !g.hours ? " Rough guess from the players online right now." : " Gets more accurate after a full day of tracking.";
   return [
-    el("p", { class: "lead" }, `About ${usd(g.rev[1] * D.usd)} a month`),
-    el("ol", {},
-      step(b(`${compact(g.vpd * 30)} visits`), " a month"),
-      step("Creator keeps about ", b(`${D.rpv.mid} Robux`), " per visit, after Roblox takes its ", b(`${Math.round(D.cut * 100)}%`)),
-      step(`That is ${compact(g.rev[1])} Robux, cashed out at `, b(`$${D.usd}`), " each")),
-    el("p", { class: "note" }, `Could be anywhere from ${usd(g.rev[0] * D.usd)} to ${usd(g.rev[2] * D.usd)}.` + (g.measured ? "" : " It gets more accurate after a full day of tracking."))];
+    el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", compact(g.rev[1]), "robux"), row("In dollars", usd(g.rev[1] * D.usd), "usd")),
+    el("p", { class: "note" }, `Likely between ${usd(g.rev[0] * D.usd)} and ${usd(g.rev[2] * D.usd)}.${sure}`),
+    el("p", { class: "note" }, `Assumes ${D.rpv.mid} Robux per visit after Roblox's ${Math.round(D.cut * 100)}% cut, and $${D.usd} per Robux.`)];
 }
 const tip = $("tip");
 let tipFor = null;
@@ -73,7 +119,9 @@ addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
 let shots;
 const loadShots = () => shots ??= fetch("shots.json").then(r => r.ok ? r.json() : {}).catch(() => ({}));
 async function pictures(g, box) {
-  const urls = ((await loadShots())[g.id] || []).filter(https);
+  let urls = (await loadShots())[g.id];
+  if (!urls && g.live) urls = await relay("thumbnails", `v1/games/multiget/thumbnails?universeIds=${g.id}&countPerUniverse=3&defaults=true&size=768x432&format=Png&isCircular=false`).then(r => (r.data?.[0]?.thumbnails || []).map(t => t.imageUrl)).catch(() => []);
+  urls = (urls || []).filter(https);
   if (!urls.length) { box.remove(); return; }
   const main = el("img", { class: "main", src: urls[0], alt: `Screenshot of ${g.name}` });
   box.replaceChildren(main);
@@ -93,23 +141,28 @@ function draw() {
     el("td", {}, el("button", { type: "button", class: "game" }, icon(g), el("span", {}, el("span", { class: "n" }, g.name), el("span", { class: "s" }, g.genre)))),
     el("td", { class: "phone big", "data-l": "Players online" }, full(g.playing)),
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
-    el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big" }, money(g))),
-    el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big" }, usd(g.rev[1] * D.usd)), info(g))),
+    el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big robux" }, money(g))),
+    el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g))),
     el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
     el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));
   let active = $("saved").checked;
   for (const k of FIELDS) { const on = $(k).value.trim() !== ""; $(k).classList.toggle("on", on); active ||= on; }
   $("clear").hidden = !active;
-  $("count").textContent = `${full(list.length)} game${list.length === 1 ? "" : "s"}`;
+  if (live) $("clear").hidden = false;
+  $("clear").textContent = live ? "Back to tracked games" : "Clear filters";
+  const text = $("q").value.trim();
+  $("all").hidden = !!live || text.length < 2 || !!linkId(text);
+  $("all").textContent = `Search all of Roblox for “${text.length > 24 ? text.slice(0, 24) + "…" : text}”`;
+  $("count").textContent = `${full(list.length)} game${list.length === 1 ? "" : "s"}${live ? " found on Roblox" : ""}`;
   document.querySelector("table").hidden = !list.length;
   $("empty").hidden = !!list.length;
-  $("empty").textContent = $("saved").checked && !saved.size ? "No saved games yet. Open a game and choose Save." : "No games match these filters. Try widening one of them.";
+  $("empty").textContent = $("saved").checked && !saved.size ? "No saved games yet. Open a game and choose Save." : text ? "None of the tracked games match. Choose Search all of Roblox to look further." : "No games match these filters. Try widening one of them.";
   $("more").hidden = list.length <= shown;
 }
 
 function lineChart(g) {
-  if (g.series.length < 2) return el("p", { class: "na" }, "The chart starts after two days of tracking.");
+  if (g.series.length < 2) return el("p", { class: "na" }, g.live ? "This game is not in the tracked list, so there is no history for it." : "The chart starts after two days of tracking.");
   const W = 560, H = 180, L = 46, B = 24, T = 12, top = Math.max(...g.series, 1);
   const x = i => L + i / (g.series.length - 1) * (W - L - 8), y = v => T + (1 - v / top) * (H - T - B);
   const ns = "http://www.w3.org/2000/svg", s = (t, a, txt) => { const n = document.createElementNS(ns, t); for (const k in a) n.setAttribute(k, a[k]); if (txt != null) n.textContent = txt; return n; };
@@ -137,7 +190,7 @@ function open(g) {
   $("pbody").replaceChildren(
     el("div", { class: "ptop" }, icon(g), el("div", {}, el("h2", { id: "pname" }, g.name), el("p", {}, `By ${g.creator || "unknown creator"}`), el("p", {}, g.genre + (g.sub ? `, ${g.sub}` : "")))),
     shotBox,
-    el("div", { class: "money" }, el("h3", {}, "Estimated earnings"), ...explain(g)),
+    el("div", { class: "money" }, el("h3", {}, "Estimated monthly earnings"), ...explain(g)),
     el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
     el("h3", {}, "Players over time"), lineChart(g),
     el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close")));
@@ -154,6 +207,28 @@ function csv() {
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+// DevEx calculator. Works even when no game data has loaded.
+let lastBox = "crobux";
+function convert(from) {
+  lastBox = from;
+  const cut = D?.cut ?? 0.3, standard = D?.usd ?? 0.0038, rate = $("crate").value === "standard" ? standard : +$("crate").value, keep = $("ckind").value === "spent" ? 1 - cut : 1;
+  $("crate").options[0].textContent = `$${standard}, standard`;
+  const raw = $(from).value.replace(/[^\d.]/g, ""), n = parseFloat(raw), other = from === "crobux" ? "cusd" : "crobux";
+  if (!isFinite(n)) { $(other).value = ""; $("cnote").textContent = ""; return; }
+  const robux = from === "crobux" ? n : n / rate / keep, dollars = robux * keep * rate, mine = robux * keep;
+  if (from === "crobux") $("cusd").value = dollars.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  else $("crobux").value = full(Math.ceil(robux - 1e-6));
+  $("cnote").textContent = (keep < 1 ? `Roblox keeps ${Math.round(cut * 100)}%, so you receive ${full(Math.floor(mine + 1e-6))} Robux. ` : "") + (mine < 30000 - 1e-6 ? "Roblox only allows cash-outs of 30,000 Robux or more. " : "") + "Before tax.";
+}
+for (const id of ["crobux", "cusd"]) {
+  $(id).addEventListener("input", () => convert(id));
+  $(id).addEventListener("blur", () => { const n = parseFloat($(id).value.replace(/[^\d.]/g, "")); if (isFinite(n)) $(id).value = n.toLocaleString("en-US", { maximumFractionDigits: 2 }); });
+}
+for (const id of ["ckind", "crate"]) $(id).addEventListener("input", () => convert(lastBox));
+$("calcopen").onclick = () => { if (!$("crobux").value) $("crobux").value = "1,000,000"; convert(lastBox); $("calc").showModal(); $("crobux").select(); };
+$("calcclose").onclick = () => $("calc").close();
+$("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
+
 (async () => {
   try {
     const r = await fetch("data.json", { cache: "no-cache" });
@@ -166,7 +241,7 @@ function csv() {
     $("empty").textContent = "The first snapshot has not been collected. In your GitHub repository, open Actions, choose Track Roblox games, then Run workflow. Refresh this page when it finishes.";
     return;
   }
-  D.cut ??= 0.3; D.usd ??= 0.0038;
+  D.cut ??= 0.3; D.usd ??= 0.0038; D.vpp ??= 100;
   const chart = D.charts.find(c => /earning|gross/i.test(c)), now = Date.parse(D.time), hours = (Date.now() - now) / 36e5;
   for (const g of D.games) { g.age = g.created ? Math.floor((now - Date.parse(g.created)) / 864e5) : null; g.rank = chart ? g.charts[chart] ?? null : null; }
   growth = D.games.some(g => g.d7 != null) ? "d7" : D.games.some(g => g.d1 != null) ? "d1" : null;
@@ -174,8 +249,16 @@ function csv() {
   $("fresh").textContent = `Updated ${when}.` + (hours > 12 ? " This is older than expected. Check the Actions tab on GitHub." : growth ? "" : " Growth figures appear after two days of tracking.");
   $("genre").append(...[...new Set(D.games.map(g => g.genre))].sort().map(x => el("option", { value: x }, x)));
   $("sort").append(...Object.entries(SORTS).filter(([k]) => (k !== "growth" || growth) && (k !== "rank" || chart)).map(([k, v]) => el("option", { value: k }, v[0])));
-  for (const k of [...FIELDS, "sort", "saved"]) $(k).addEventListener("input", () => { shown = 50; draw(); });
-  $("clear").onclick = () => { for (const k of FIELDS) $(k).value = ""; $("saved").checked = false; shown = 50; draw(); };
+  for (const k of [...FIELDS, "sort", "saved"]) $(k).addEventListener("input", () => { live = null; lookup++; say(""); shown = 50; draw(); });
+  $("q").addEventListener("input", () => {
+    const t = $("q").value.trim(), id = linkId(t);
+    if (id && t.length > 5) openLink(id);
+    else if (/roblox\.com\/share/i.test(t)) say("Share links hide the game number. Open the game in your browser, then copy the address from the top.");
+  });
+  $("q").addEventListener("keydown", e => { const t = $("q").value.trim(); if (e.key !== "Enter") return; e.preventDefault(); const id = linkId(t); if (id) openLink(id); else if (t.length > 1) searchAll(t); });
+  $("all").onclick = () => searchAll($("q").value.trim());
+  $("clear").onclick = () => {
+    live = null; lookup++; say(""); for (const k of FIELDS) $(k).value = ""; $("saved").checked = false; shown = 50; draw(); };
   $("csv").onclick = csv;
   $("more").onclick = () => { shown += 50; draw(); };
   $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
