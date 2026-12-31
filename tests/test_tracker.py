@@ -76,7 +76,8 @@ class Tracker(unittest.TestCase):
         self.assertEqual(g["1"]["d7"], 100.0)
         self.assertEqual(g["1"]["d1"], 0.0)
         self.assertEqual(len(list((self.dir / "daily").glob("*.csv"))), 3)
-        self.assertEqual(len(g["1"]["days"]), 11)
+        self.assertEqual(len({p[0] // 1440 for p in g["1"]["history"]}), 11)
+        self.assertEqual(g["1"]["history"], sorted(g["1"]["history"]))
 
     def test_second_snapshot_uses_real_visits(self):
         self.go(0)
