@@ -107,6 +107,11 @@ class Tracker(unittest.TestCase):
             self.assertLess(mid, by_rank[ranked - 1]); self.assertLessEqual(high, m["cap"])
             self.assertLess(build.estimate(m, None, 1e6)[1], build.estimate(m, None, 2e6)[1])
 
+    def test_small_games_earn_what_small_developers_report(self):
+        cfg = collect.load(build.ROOT / "collector" / "config.json", {})
+        m = build.earnings_model(cfg["creator_payouts"], 486, [1e6], cfg["small_game_robux_per_visit"] * 0.0038)
+        self.assertAlmostEqual(build.estimate(m, None, 10_000)[1] / 0.0038 / 10_000, 0.45, delta=0.01)
+
     def test_a_sudden_hit_is_not_held_to_its_slow_week(self):
         t = lambda h: NOW - timedelta(hours=h)
         self.assertEqual(build.week_and_pace([(t(1), 9, 14e6), (NOW, 9, 14e6)], 8e6, 14e6, NOW), (14e6, 4))  # new: 4 times its own week
