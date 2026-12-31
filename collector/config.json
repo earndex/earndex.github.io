@@ -11,6 +11,7 @@
     "latest_quarter": "July to September 2026",
     "latest_quarter_total_usd": 403000000
   },
+  "small_game_robux_per_visit": 0.45,
   "roblox_cut": 0.30,
   "devex_usd_per_robux": 0.0038,
   "visits_per_day_per_player_online": 100,

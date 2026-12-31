@@ -35,7 +35,7 @@ def visits_per_day(points, now):
     return (max(0, pts[-1][2] - pts[0][2]) / hours * 24, hours) if hours >= 0.15 else None
 
 
-def earnings_model(payouts, ranked, visits):
+def earnings_model(payouts, ranked, visits, small_visit_usd=0):
     """What a game at each earning rank makes in a month, in dollars.
 
     Roblox publishes the average yearly payout of its top 10, 100 and 1,000 creators. Ranks 1 to 100 follow
@@ -62,6 +62,8 @@ def earnings_model(payouts, ranked, visits):
     left = sum(at_rank(m, r) for r in range(ranked + 1, 1001))
     biggest = sorted(visits, reverse=True)[:max(1000 - ranked, 1)]
     m["half"] = solve(lambda h: sum(m["cap"] * v / (v + h) for v in biggest) > left, 1, 1e12)
+    if small_visit_usd:  # a quiet game must not earn more per visit than real developers of small games report
+        m["half"] = max(m["half"], m["cap"] / small_visit_usd)
     return m
 
 
@@ -127,7 +129,7 @@ def summarise(data, cfg):
             "charts": ranks.get(gid, {}), "week": week_and_pace(pts, vpd, int(r["visits"]), now), "rank": place.get(gid), "history": [[int(t.timestamp() // 60), p, v] for t, p, v in pts if t >= now - timedelta(days=90)],
         })
     out.sort(key=lambda g: -g["playing"])
-    model = earnings_model(cfg["creator_payouts"], len(board), [g["week"][0] * 30 / 7 for g in out if not g["rank"]])
+    model = earnings_model(cfg["creator_payouts"], len(board), [g["week"][0] * 30 / 7 for g in out if not g["rank"]], cfg["small_game_robux_per_visit"] * usd)
     for g in out:
         week, pace = g.pop("week")
         g["rev"] = [round(x / usd) for x in estimate(model, g["rank"], week * 30 / 7, pace)]
