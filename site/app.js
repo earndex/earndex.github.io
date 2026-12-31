@@ -32,7 +32,10 @@ const relay = async (host, path) => { const r = await fetch(`https://${host}.rop
 const linkId = t => (t.match(/roblox\.com\/(?:[a-z-]+\/)?games\/(\d+)/i) || t.match(/[?&]placeId=(\d+)/i) || t.match(/^(\d{6,})$/) || [])[1];
 
 // The same sum as collector/build.py uses for a game outside Roblox's earning ranks.
-const guess = visits => { const m = D.model, mid = m.cap * visits / (visits + m.half); return [mid / 4, mid, Math.min(mid * 4, m.cap)].map(x => Math.round(x / D.usd)); };
+const guess = (perDay, total) => {
+  const m = D.model, week = Math.max(1, Math.min(perDay * 7, total)), pace = Math.max(1, Math.min(7, perDay * 7 / week)), v = week * 30 / 7, mid = m.cap * v / (v + m.half);
+  return { rev: [mid / 4, mid, Math.min(mid * 4, m.cap)].map(x => Math.round(x * pace / D.usd)), pace };
+};
 async function fetchGames(ids, likes = {}) {
   const known = new Map(D.games.map(g => [g.id, g])), need = ids.filter(i => !known.has(i));
   if (need.length) {
@@ -42,7 +45,7 @@ async function fetchGames(ids, likes = {}) {
     for (const g of info.data || []) {
       const vpd = (g.playing || 0) * D.vpp, created = (g.created || "").slice(0, 10);
       known.set(String(g.id), { id: String(g.id), live: true, about: g.description || "", name: g.name || "Untitled", place: g.rootPlaceId, creator: g.creator?.name, genre: g.genre_l1 || "Not set", sub: g.genre_l2 || "", created, updated: (g.updated || "").slice(0, 10), icon: pic[g.id],
-        playing: g.playing || 0, visits: g.visits || 0, fav: g.favoritedCount || 0, likes: likes[g.id] ?? null, d1: null, d7: null, vpd, hours: 0, measured: false, rev: guess(vpd * 30),
+        playing: g.playing || 0, visits: g.visits || 0, fav: g.favoritedCount || 0, likes: likes[g.id] ?? null, d1: null, d7: null, vpd, hours: 0, measured: false, ...guess(vpd, g.visits || 0),
         charts: {}, rank: null, age: created ? Math.floor((Date.now() - Date.parse(created)) / 864e5) : null });
     }
   }
@@ -93,7 +96,7 @@ function explain(g) {
   return [
     el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", robux(g.rev[1]), "robux", `after ${Math.round(D.cut * 100)}% cut`), row("In dollars", usd(g.rev[1] * D.usd), "usd", `1 Robux = $${D.usd}`)),
     el("p", { class: "note" }, `Likely between ${usd(g.rev[0] * D.usd)} and ${usd(g.rev[2] * D.usd)}.${g.rank ? "" : sure}`),
-    el("p", { class: "note" }, g.rank ? `Based on its real earning rank on Roblox, #${g.rank}, and the payouts Roblox publishes.` : m.ranked ? `Not among Roblox's top ${m.ranked} earners, so it makes less than about ${usd(m.cap)}. Its visits decide how much less.` : "Based on its visits.")];
+    el("p", { class: "note" }, g.rank ? `Based on its real earning rank on Roblox, #${g.rank}, and the payouts Roblox publishes.` : m.ranked ? g.pace >= 1.3 ? `Growing fast. Roblox ranks games on the last 7 days and this one is not in the top ${m.ranked} yet, so the figure is raised to match its pace today.` : `Not among Roblox's top ${m.ranked} earners, so it makes less than about ${usd(m.cap)}. Its visits decide how much less.` : "Based on its visits.")];
 }
 const tip = $("tip");
 let tipFor = null;
@@ -161,7 +164,7 @@ const NS = "http://www.w3.org/2000/svg";
 const svgEl = (t, a, txt) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); if (txt != null) n.textContent = txt; return n; };
 function robux(n) {
   const coin = svgEl("svg", { viewBox: "0 0 15 20", class: "coin", role: "img", "aria-label": "Robux" });
-  coin.append(svgEl("ellipse", { cx: 7.5, cy: 10, rx: 7.3, ry: 9.8, fill: "currentColor" }), svgEl("path", { d: "M5.2 14.4V5.6h2.7a2.5 2.5 0 0 1 0 5H5.2m2.6 0 2.4 3.8", fill: "none", stroke: "var(--page)", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  coin.append(svgEl("ellipse", { cx: 7.5, cy: 10, rx: 7.3, ry: 9.8, fill: "currentColor" }), svgEl("path", { d: "M4 10.5C4 7.6 5 5.4 6.8 4.4", fill: "none", stroke: "#fff", "stroke-width": 1.7, "stroke-linecap": "round", opacity: 0.85 }));
   return el("span", { class: "coins" }, coin, compact(n));
 }
 
