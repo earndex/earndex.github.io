@@ -1,0 +1,93 @@
+"""Turn the saved snapshots into dist/, the finished dashboard."""
+import csv, json, shutil
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def parse_time(name):
+    return datetime.strptime(name, "%Y-%m-%dT%H%M").replace(tzinfo=timezone.utc)
+
+
+def mean(xs):
+    return sum(xs) / len(xs) if xs else None
+
+
+def window(points, end, hours):
+    return [p[1] for p in points if end - timedelta(hours=hours) < p[0] <= end]
+
+
+def change(points, now, days):
+    """Average players in the last 24 h against the same 24 h window some days earlier."""
+    a, b = window(points, now, 24), window(points, now - timedelta(days=days), 24)
+    a, b = mean(a), mean(b)
+    return round((a / b - 1) * 100, 1) if a is not None and b and b >= 10 else None
+
+
+def visits_per_day(points, now):
+    """Measured from the visit counter over up to 7 days. Needs at least 20 hours of data."""
+    pts = [p for p in points if p[0] >= now - timedelta(days=7)]
+    if len(pts) < 2:
+        return None
+    hours = (pts[-1][0] - pts[0][0]).total_seconds() / 3600
+    return max(0, pts[-1][2] - pts[0][2]) / hours * 24 if hours >= 20 else None
+
+
+def summarise(data, cfg):
+    games = json.loads((data / "games.json").read_text("utf-8"))
+    latest = json.loads((data / "latest.json").read_text("utf-8"))
+    now = datetime.fromisoformat(latest["time"])
+    points, last, daily = defaultdict(list), {}, defaultdict(dict)
+    for f in sorted((data / "daily").glob("*.csv")):
+        noon = parse_time(f.stem + "T1200")
+        with f.open(newline="") as fh:
+            for r in csv.DictReader(fh):
+                points[r["id"]].append((noon, int(r["avg"]), int(r["visits"])))
+                daily[r["id"]][f.stem] = [int(r["avg"])]
+    for f in sorted((data / "snapshots").glob("*.csv")):
+        t = parse_time(f.stem)
+        with f.open(newline="") as fh:
+            for r in csv.DictReader(fh):
+                points[r["id"]].append((t, int(r["playing"]), int(r["visits"])))
+                daily[r["id"]].setdefault(f.stem[:10], []).append(int(r["playing"]))
+                last[r["id"]] = r
+    ranks = defaultdict(dict)
+    for chart, ids in latest["charts"].items():
+        for i, gid in enumerate(ids, 1):
+            ranks[str(gid)][chart] = i
+    rpv, out = cfg["robux_per_visit"], []
+    for gid in latest["playing"]:
+        g, r, pts = games[gid], last[gid], points[gid]
+        measured = visits_per_day(pts, now)
+        vpd = measured if measured is not None else int(r["playing"]) * cfg["visits_per_day_per_player_online"]
+        up, down = int(r["up"]), int(r["down"])
+        days = sorted(daily[gid])[-90:]
+        out.append({
+            "id": gid, "name": g["name"], "place": g["place"], "creator": g["creator"], "genre": g["genre"], "sub": g["subgenre"],
+            "created": g["created"], "updated": latest["updated"].get(gid), "first": g["first_seen"], "icon": latest["icons"].get(gid),
+            "playing": int(r["playing"]), "visits": int(r["visits"]), "fav": int(r["favorites"]),
+            "likes": round(up / (up + down) * 100) if up + down >= 20 else None,
+            "d1": change(pts, now, 1), "d7": change(pts, now, 7),
+            "vpd": round(vpd), "measured": measured is not None,
+            "rev": [round(vpd * 30 * rpv[k]) for k in ("low", "mid", "high")],
+            "charts": ranks.get(gid, {}), "days": days, "series": [round(mean(daily[gid][d])) for d in days],
+        })
+    out.sort(key=lambda g: -g["playing"])
+    first = min((p[0][0] for p in points.values()), default=now)
+    return {"time": latest["time"], "since": first.strftime("%Y-%m-%d"), "target": cfg["target_robux_per_month"],
+            "rpv": rpv, "charts": list(latest["charts"]), "games": out}
+
+
+def build(data=ROOT / "data", dist=ROOT / "dist"):
+    cfg = json.loads((ROOT / "collector" / "config.json").read_text("utf-8"))
+    shutil.rmtree(dist, ignore_errors=True)
+    shutil.copytree(ROOT / "site", dist)
+    if (data / "latest.json").exists():
+        (dist / "data.json").write_text(json.dumps(summarise(data, cfg), ensure_ascii=False, separators=(",", ":")), "utf-8")
+    print("Built", dist)
+
+
+if __name__ == "__main__":
+    build()

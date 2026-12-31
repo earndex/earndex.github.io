@@ -1,0 +1,186 @@
+"""Collect one snapshot of public Roblox game data. Standard library only."""
+import csv, json, sys, time, uuid
+import urllib.error, urllib.parse, urllib.request
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FIELDS = ["id", "playing", "visits", "favorites", "up", "down"]
+
+
+def get(url, tries=5):
+    """GET JSON. Waits and retries when Roblox is busy; raises on a real error."""
+    for attempt in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "roblox-game-tracker"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError):
+            if attempt == tries - 1:
+                raise
+        time.sleep(2 ** attempt * 2)
+
+
+def q(base, **params):
+    return base + "?" + urllib.parse.urlencode({k: v for k, v in params.items() if v not in (None, "")})
+
+
+def organic(games):
+    """Game ids in order, leaving out paid placements."""
+    return list(dict.fromkeys(g["universeId"] for g in games or [] if g.get("universeId") and not g.get("isSponsored")))
+
+
+def fetch_charts(cfg):
+    """Every chart on Roblox's Charts page -> {chart name: [game ids in rank order]}."""
+    session, charts, token = str(uuid.uuid4()), {}, None
+    api = "https://apis.roblox.com/explore-api/v1/"
+    for _ in range(10):
+        page = get(q(api + "get-sorts", sessionId=session, device="computer", country=cfg["country"], sortsPageToken=token))
+        for s in page.get("sorts") or []:
+            games = organic(s.get("games"))
+            if not games:
+                continue
+            name = s.get("sortDisplayName") or s.get("sortId")
+            try:
+                full = get(q(api + "get-sort-content", sessionId=session, sortId=s.get("sortId"), device="computer", country=cfg["country"]))
+                more = organic(full.get("games"))
+                games = more if len(more) >= len(games) else games
+            except Exception as e:
+                print(f"  short list only for {name}: {e}")
+            charts[name] = games
+        token = page.get("nextSortsPageToken")
+        if not token:
+            break
+    if not any("earning" in name.lower() for name in charts):
+        try:  # The earnings chart matters most, so ask for it by name if the pages missed it.
+            page = get(q(api + "get-sort-content", sessionId=session, sortId="top-earning", device="computer", country=cfg["country"]))
+            if organic(page.get("games")):
+                charts[page.get("sortDisplayName") or "Top Earning"] = organic(page["games"])
+        except Exception as e:
+            print(f"  earnings chart missing: {e}")
+    return charts
+
+
+def fetch_search(terms):
+    """Search finds smaller games that no chart lists yet. Failures here are not fatal."""
+    found = set()
+    for term in terms:
+        try:
+            page = get(q("https://apis.roblox.com/search-api/omni-search", searchQuery=term, sessionId=str(uuid.uuid4()), pageType="all"))
+            for group in page.get("searchResults") or []:
+                for item in group.get("contents") or []:
+                    if item.get("universeId"):
+                        found.add(item["universeId"])
+        except Exception as e:
+            print(f"  search '{term}' skipped: {e}")
+        time.sleep(0.5)
+    return found
+
+
+def batched(ids, url, size=50):
+    """Call an endpoint in batches. If Roblox rejects a batch, split it to isolate bad ids."""
+    out, queue = [], [ids[i:i + size] for i in range(0, len(ids), size)]
+    while queue:
+        batch = queue.pop(0)
+        try:
+            out += get(url(",".join(map(str, batch)))).get("data") or []
+        except urllib.error.HTTPError as e:
+            if e.code == 400 and len(batch) > 1:
+                half = len(batch) // 2
+                queue[:0] = [batch[:half], batch[half:]]
+            else:
+                print(f"  {len(batch)} game(s) skipped: HTTP {e.code}")
+        time.sleep(0.3)
+    return out
+
+
+def load(path, default):
+    return json.loads(path.read_text("utf-8")) if path.exists() else default
+
+
+def save_lines(path, table):
+    """One game per line, so git stores only what changed."""
+    rows = [f"{json.dumps(k)}:{json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in sorted(table.items(), key=lambda x: int(x[0]))]
+    path.write_text("{\n" + ",\n".join(rows) + "\n}\n", "utf-8")
+
+
+def rollup(data, now, keep_days):
+    """Shrink raw snapshots older than keep_days into one file per day."""
+    days, cutoff = defaultdict(list), (now - timedelta(days=keep_days)).strftime("%Y-%m-%d")
+    for f in sorted((data / "snapshots").glob("*.csv")):
+        if f.name[:10] < cutoff:
+            days[f.name[:10]].append(f)
+    for day, files in days.items():
+        acc = defaultdict(list)
+        for f in files:
+            with f.open(newline="") as fh:
+                for r in csv.DictReader(fh):
+                    acc[r["id"]].append(r)
+        out = data / "daily" / f"{day}.csv"
+        out.parent.mkdir(exist_ok=True)
+        with out.open("w", newline="") as fh:
+            w = csv.writer(fh)
+            w.writerow(["id", "avg", "peak", "visits"])
+            for gid, rs in sorted(acc.items(), key=lambda x: int(x[0])):
+                p = [int(r["playing"]) for r in rs]
+                w.writerow([gid, round(sum(p) / len(p)), max(p), rs[-1]["visits"]])
+        for f in files:
+            f.unlink()
+
+
+def run(data=ROOT / "data", now=None):
+    now = now or datetime.now(timezone.utc)
+    cfg = load(ROOT / "collector" / "config.json", {})
+    (data / "snapshots").mkdir(parents=True, exist_ok=True)
+    known, latest = load(data / "games.json", {}), load(data / "latest.json", {})
+
+    charts = fetch_charts(cfg)
+    if not charts:
+        sys.exit("Roblox returned no charts. Nothing was saved.")
+    print("Charts:", ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
+    listed = {g for ids in charts.values() for g in ids}
+    found = fetch_search(cfg["search_terms"])
+    old = sorted((int(i) for i in known), key=lambda i: -latest.get("playing", {}).get(str(i), 0))
+    ids = list(dict.fromkeys([*sorted(listed), *old, *sorted(found)]))
+    # Leave room for new discoveries even when the list is full.
+    if len(ids) > cfg["max_games"]:
+        fresh = [i for i in sorted(found) if str(i) not in known and i not in listed][:200]
+        ids = list(dict.fromkeys([*sorted(listed), *fresh, *old]))[:cfg["max_games"]]
+
+    details = batched(ids, lambda s: q("https://games.roblox.com/v1/games", universeIds=s))
+    if not details:
+        sys.exit("Roblox returned no game details. Nothing was saved.")
+    votes = {v["id"]: v for v in batched(ids, lambda s: q("https://games.roblox.com/v1/games/votes", universeIds=s))}
+    icons = {i["targetId"]: i.get("imageUrl") for i in batched(ids, lambda s: q("https://thumbnails.roblox.com/v1/games/icons", universeIds=s, size="150x150", format="Png", returnPolicy="PlaceHolder"))}
+
+    rows, playing, updated = [], {}, {}
+    for g in details:
+        gid = str(g["id"])
+        v = votes.get(g["id"], {})
+        rows.append([gid, g.get("playing") or 0, g.get("visits") or 0, g.get("favoritedCount") or 0, v.get("upVotes") or 0, v.get("downVotes") or 0])
+        playing[gid], updated[gid] = g.get("playing") or 0, (g.get("updated") or "")[:10]
+        known[gid] = {
+            "name": g.get("name") or "Untitled", "place": g.get("rootPlaceId"),
+            "creator": (g.get("creator") or {}).get("name"), "created": (g.get("created") or "")[:10],
+            "genre": g.get("genre_l1") or "Not set", "subgenre": g.get("genre_l2") or "",
+            "first_seen": known.get(gid, {}).get("first_seen") or now.strftime("%Y-%m-%d"),
+        }
+    rows.sort(key=lambda r: int(r[0]))
+    with (data / "snapshots" / f"{now:%Y-%m-%dT%H%M}.csv").open("w", newline="") as fh:
+        w = csv.writer(fh)
+        w.writerow(FIELDS)
+        w.writerows(rows)
+    save_lines(data / "games.json", known)
+    (data / "latest.json").write_text(json.dumps({
+        "time": now.isoformat(timespec="minutes"), "charts": charts, "playing": playing, "updated": updated,
+        "icons": {str(k): v for k, v in icons.items() if v}}, separators=(",", ":")), "utf-8")
+    rollup(data, now, cfg["keep_raw_days"])
+    print(f"Saved {len(rows)} games.")
+
+
+if __name__ == "__main__":
+    run()
