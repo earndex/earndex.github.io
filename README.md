@@ -21,7 +21,7 @@ Growth over 1 day needs 2 days of data, and growth over 7 days needs 8 days. Pas
 
 Roblox said its top 10 creators were paid $65.7 million each on average in the 12 months to 30 June 2026, the top 100 $10.8 million and the top 1,000 $1.4 million. A smooth curve that matches all three gives an amount for each place in Roblox's Top Earning list, which ranks nearly 500 games by Robux spent in the last 7 days. It is then scaled to the latest quarter, when Roblox paid creators $403 million (July to September 2026).
 
-A game outside that list must earn less than its last place. Its visits decide how much less. If it is growing fast, that limit is raised by how much busier it is now than over the last 7 days, because the list looks back a week.
+A game outside that list must earn less than its last place. Its visits decide how much less, starting from about 0.45 Robux a visit for small games, which is the middle of the figures developers have shared. If it is growing fast, that limit is raised by how much busier it is now than over the last 7 days, because the list looks back a week.
 
 Limits: the payouts are per creator, and some creators own several games; they cover the past year, not this month; and rank tells the order, not the gap between neighbours. So a ranked game is shown as half to double the figure.
 
