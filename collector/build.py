@@ -92,6 +92,9 @@ def build(data=ROOT / "data", dist=ROOT / "dist"):
     page.write_text(html, "utf-8")
     if (data / "latest.json").exists():
         (dist / "data.json").write_text(json.dumps(summarise(data, cfg), ensure_ascii=False, separators=(",", ":")), "utf-8")
+    if (data / "shots.json").exists():
+        shots = json.loads((data / "shots.json").read_text("utf-8"))
+        (dist / "shots.json").write_text(json.dumps({k: v["urls"] for k, v in shots.items()}, separators=(",", ":")), "utf-8")
     print("Built", dist)
 
 

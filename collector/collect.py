@@ -116,6 +116,23 @@ def save_lines(path, table):
     path.write_text("{\n" + ",\n".join(rows) + "\n}\n", "utf-8")
 
 
+def refresh_shots(data, ids, now):
+    """Screenshots change rarely: fetch them for new games every run, and for every game once a week."""
+    path = data / "shots.json"
+    shots = load(path, {})
+    week = f"{now:%G-%V}"
+    want = [i for i in ids if shots.get(str(i), {}).get("week") != week]
+    # Spread the weekly refresh out: games without pictures first, then up to 400 a run.
+    want.sort(key=lambda i: str(i) in shots)
+    missing = sum(str(i) not in shots for i in want)
+    try:
+        for row in batched(want[:max(missing, 400)], lambda s: q("https://thumbnails.roblox.com/v1/games/multiget/thumbnails", universeIds=s, countPerUniverse=3, defaults="true", size="768x432", format="Png", isCircular="false")):
+            shots[str(row["universeId"])] = {"week": week, "urls": [t["imageUrl"] for t in row.get("thumbnails") or [] if t.get("state") == "Completed" and t.get("imageUrl")]}
+    except Exception as e:
+        log(f"  screenshots skipped: {e}")
+    save_lines(path, shots)
+
+
 def rollup(data, now, keep_days):
     """Shrink raw snapshots older than keep_days into one file per day."""
     days, cutoff = defaultdict(list), (now - timedelta(days=keep_days)).strftime("%Y-%m-%d")
@@ -188,6 +205,8 @@ def run(data=ROOT / "data", now=None):
     (data / "latest.json").write_text(json.dumps({
         "time": now.isoformat(timespec="minutes"), "charts": charts, "playing": playing, "updated": updated,
         "icons": {str(k): v for k, v in icons.items() if v}}, separators=(",", ":")), "utf-8")
+    log("Reading screenshots")
+    refresh_shots(data, [g["id"] for g in details], now)
     rollup(data, now, cfg["keep_raw_days"])
     log(f"Saved {len(rows)} games.")
 
