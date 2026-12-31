@@ -81,6 +81,11 @@ class Tracker(unittest.TestCase):
     def test_paid_placements_do_not_affect_ranks(self):
         self.assertEqual(collect.organic([{"universeId": 5, "isSponsored": True}, {"universeId": 6}]), [6])
 
+    def test_every_search_term_gets_a_turn(self):
+        terms = list("abcdefghijklmn")
+        used = {t for run in range(16) for t in collect.turn(terms, NOW + timedelta(hours=3 * run), 3)}
+        self.assertEqual(used, set(terms))
+
     def test_nothing_saved_when_roblox_is_down(self):
         with mock.patch.object(collect, "get", lambda *a, **k: {}):
             with self.assertRaises(SystemExit):
