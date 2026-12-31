@@ -37,7 +37,7 @@ class FakeRoblox:
             return {"data": [{"universeId": i, "thumbnails": [{"state": "Completed", "imageUrl": f"https://x/s{i}.png"}, {"state": "Blocked", "imageUrl": None}]} for i in ids]}
         if u.path.endswith("/icons"):
             return {"data": [{"targetId": i, "imageUrl": f"https://x/{i}.png"} for i in ids]}
-        return {"data": [{"id": i, "rootPlaceId": i * 10, "name": f"Game {i}", "creator": {"name": "Dev"}, "playing": int(1000 * i * (1 + (hours >= 168))),
+        return {"data": [{"id": i, "rootPlaceId": i * 10, "name": f"Game {i}", "description": "Grow a garden. " * 100, "creator": {"name": "Dev"}, "playing": int(1000 * i * (1 + (hours >= 168))),
                           "visits": int(1_000_000 + hours * 1000 * i), "favoritedCount": 5, "created": "2026-12-01T00:00:00Z", "updated": "2026-12-30T00:00:00Z",
                           "genre_l1": "Simulation", "genre_l2": None} for i in ids]}
 
@@ -87,6 +87,12 @@ class Tracker(unittest.TestCase):
         self.go(0); self.go(3)
         self.assertEqual(json.loads((self.dir / "shots.json").read_text())["1"]["urls"], ["https://x/s1.png"])
         self.assertEqual(self.fake.shot_calls, 1)
+
+    def test_descriptions_are_saved_and_kept_short(self):
+        self.go(0)
+        about = json.loads((self.dir / "about.json").read_text())
+        self.assertTrue(about["1"].startswith("Grow a garden."))
+        self.assertEqual(len(about["1"]), 700)
 
     def test_one_bad_id_does_not_lose_the_batch(self):
         got = collect.batched([1, 99, 2, 3], lambda s: "https://games.roblox.com/v1/games?universeIds=" + s)
