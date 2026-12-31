@@ -74,6 +74,34 @@ def fetch_charts(cfg):
     return charts
 
 
+def refresh_countries(data, cfg, now, hours=6, pages=2):
+    """The top earning games among players in each country (about 200 each), read again every few hours."""
+    path = data / "countries.json"
+    saved = load(path, {})
+    if saved and now - datetime.fromisoformat(saved["time"]) < timedelta(hours=hours):
+        return saved["lists"]
+    lists = {c: ids for c, ids in saved.get("lists", {}).items() if c in cfg["earning_countries"]}
+    for code in cfg["earning_countries"]:
+        try:
+            ids, token, session = [], None, str(uuid.uuid4())
+            for _ in range(pages):
+                page = get(q("https://apis.roblox.com/explore-api/v1/get-sort-content", sessionId=session, sortId="top-earning", device="all", country=code, pageToken=token), tries=4)
+                if f"country={code}" not in (page.get("appliedFilters") or ""):
+                    raise ValueError("the country filter was ignored")
+                ids += organic(page.get("games"))
+                token = page.get("nextPageToken")
+                if not token:
+                    break
+                time.sleep(1)
+            if ids:
+                lists[code] = list(dict.fromkeys(ids))
+        except Exception as e:
+            log(f"  {code} earning list kept from last time: {e}")
+        time.sleep(1)
+    path.write_text("{\n" + f'"time":{json.dumps(now.isoformat(timespec="minutes"))},\n"lists":{{\n' + ",\n".join(f"{json.dumps(c)}:{json.dumps(i, separators=(',', ':'))}" for c, i in lists.items()) + "\n}}\n", "utf-8")
+    return lists
+
+
 def fetch_search(terms):
     """Search finds smaller games that no chart lists yet. Failures here are not fatal."""
     found = set()
@@ -178,7 +206,9 @@ def run(data=ROOT / "data", now=None):
     if size(charts) < size(latest.get("charts", {})) / 2:
         charts = {k: v for k, v in charts.items() if "earning" not in k.lower()} | {k: v for k, v in latest["charts"].items() if "earning" in k.lower()}
     log("Charts: " + ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
-    listed = {g for ids in charts.values() for g in ids} | set(cfg.get("always_track", []))
+    log("Reading earning lists by country")
+    countries = refresh_countries(data, cfg, now)
+    listed = {g for ids in [*charts.values(), *countries.values()] for g in ids} | set(cfg.get("always_track", []))
     found = fetch_search(turn(cfg["search_terms"], now, 3))
     old = sorted((int(i) for i in known), key=lambda i: -latest.get("playing", {}).get(str(i), 0))
     ids = list(dict.fromkeys([*sorted(listed), *old, *sorted(found)]))

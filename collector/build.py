@@ -134,9 +134,12 @@ def summarise(data, cfg):
         week, pace = g.pop("week")
         g["rev"] = [round(x / usd) for x in estimate(model, g["rank"], week * 30 / 7, pace)]
         g["pace"] = round(pace, 2)
+    path = data / "countries.json"
+    lists = json.loads(path.read_text("utf-8"))["lists"] if path.exists() else {}
+    countries = {c: {"name": name, "ids": lists[c]} for c, name in sorted(cfg["earning_countries"].items(), key=lambda x: x[1]) if lists.get(c)}
     first = min((p[0][0] for p in points.values()), default=now)
     return {"time": latest["time"], "since": first.strftime("%Y-%m-%d"), "target": cfg["target_robux_per_month"],
-            "model": model, "payouts": cfg["creator_payouts"]["period"], "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "vpp": cfg["visits_per_day_per_player_online"], "charts": list(latest["charts"]), "games": out}
+            "model": model, "countries": countries, "payouts": cfg["creator_payouts"]["period"], "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "vpp": cfg["visits_per_day_per_player_online"], "charts": list(latest["charts"]), "games": out}
 
 
 def build(data=ROOT / "data", dist=ROOT / "dist"):

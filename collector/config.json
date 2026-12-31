@@ -1,7 +1,12 @@
 {
   "country": "all",
   "always_track": [],
-  "max_games": 2000,
+  "earning_countries": {
+    "us": "United States", "gb": "United Kingdom", "ca": "Canada", "au": "Australia", "de": "Germany", "fr": "France", "es": "Spain", "it": "Italy",
+    "nl": "Netherlands", "se": "Sweden", "pl": "Poland", "br": "Brazil", "mx": "Mexico", "in": "India", "id": "Indonesia", "ph": "Philippines",
+    "vn": "Vietnam", "th": "Thailand", "my": "Malaysia", "sg": "Singapore", "jp": "Japan", "kr": "South Korea", "sa": "Saudi Arabia", "ae": "United Arab Emirates"
+  },
+  "max_games": 2500,
   "keep_raw_days": 14,
   "search_terms": ["simulator", "tycoon", "obby", "survival", "tower defense", "horror", "incremental", "roleplay", "steal", "grow", "escape", "battlegrounds", "co-op", "lava"],
   "creator_payouts": {
