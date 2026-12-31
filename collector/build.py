@@ -1,5 +1,5 @@
 """Turn the saved snapshots into dist/, the finished dashboard."""
-import csv, json, shutil
+import csv, hashlib, json, shutil
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -84,6 +84,12 @@ def build(data=ROOT / "data", dist=ROOT / "dist"):
     cfg = json.loads((ROOT / "collector" / "config.json").read_text("utf-8"))
     shutil.rmtree(dist, ignore_errors=True)
     shutil.copytree(ROOT / "site", dist)
+    # A version on each file name makes browsers load new code straight after an update.
+    page = dist / "index.html"
+    html = page.read_text("utf-8")
+    for name in ("app.js", "style.css"):
+        html = html.replace(f'"{name}"', f'"{name}?v={hashlib.sha256((dist / name).read_bytes()).hexdigest()[:8]}"')
+    page.write_text(html, "utf-8")
     if (data / "latest.json").exists():
         (dist / "data.json").write_text(json.dumps(summarise(data, cfg), ensure_ascii=False, separators=(",", ":")), "utf-8")
     print("Built", dist)
