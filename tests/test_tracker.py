@@ -20,10 +20,10 @@ class FakeRoblox:
         game = lambda i: {"universeId": i}
         if u.path.endswith("get-sorts"):
             if p.get("sortsPageToken"):
-                return {"sorts": [{"sortId": "top-earning", "sortDisplayName": "Top Earning", "games": [game(2), game(1)]}]}
-            return {"sorts": [{"sortId": "filters", "contentType": "Filters"}, {"sortId": "top", "sortDisplayName": "Top Playing Now", "games": [game(1)]}], "nextSortsPageToken": "x"}
+                return {"sorts": []}
+            return {"sorts": [{"sortId": "filters", "contentType": "Filters"}, {"sortId": "top", "sortDisplayName": "Top Playing Now", "games": [game(1), game(2)]}], "nextSortsPageToken": "x"}
         if u.path.endswith("get-sort-content"):
-            return {"games": [game(1), game(2)]} if p["sortId"] == "top" else {"games": [game(2), game(1)]}
+            return {"sortDisplayName": "Top Earning", "games": [game(2), game(1)]}
         if u.path.endswith("omni-search"):
             return {"searchResults": [{"contents": [game(3)]}, {"contents": None}]}
         ids = [int(i) for i in p["universeIds"].split(",")]
