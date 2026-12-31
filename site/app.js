@@ -70,15 +70,15 @@ addEventListener("keydown", e => { if (e.key === "Escape") tip.hidden = true; })
 const money = g => (g.measured ? "" : "about ") + compact(g.rev[1]);
 
 function draw() {
-  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Monthly Robux (est.)", "Monthly USD (est.)", "Earning rank", "Created", "Likes"];
+  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Robux earnings/mo (est.)", "$ earnings/mo (est.)", "Earning rank", "Created", "Likes"];
   $("head").replaceChildren(...cols.map(c => el("th", { scope: "col", class: c === "Likes" || c === "Earning rank" ? "opt" : "" }, c)));
   const list = rows();
   $("body").replaceChildren(...list.slice(0, shown).map(g => el("tr", { onclick: () => open(g) },
     el("td", {}, el("button", { type: "button", class: "game" }, icon(g), el("span", {}, el("span", { class: "n" }, g.name), el("span", { class: "s" }, g.genre)))),
     el("td", { class: "phone big", "data-l": "Players online" }, full(g.playing)),
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
-    el("td", { class: "phone", "data-l": "Monthly Robux (est.)" }, hint(el("span", { class: "big" }, money(g)), g)),
-    el("td", { class: "phone", "data-l": "Monthly USD (est.)" }, hint(el("span", { class: "big" }, usd(g.rev[1] * D.usd)), g)),
+    el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, hint(el("span", { class: "big" }, money(g)), g)),
+    el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, hint(el("span", { class: "big" }, usd(g.rev[1] * D.usd)), g)),
     el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
     el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));
@@ -128,7 +128,7 @@ function open(g) {
 function csv() {
   // A leading = + - @ would run as a formula in Excel, so it is neutralised.
   const cell = v => { v = v == null ? "" : String(v); if (/^[=+\-@\t\r]/.test(v) && isNaN(v)) v = "'" + v; return `"${v.replace(/"/g, '""')}"`; };
-  const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Monthly Robux low", "Monthly Robux middle", "Monthly Robux high", "Monthly USD middle", "Earning rank", "Created", "Likes %", "Visits", "Link"],
+  const lines = [["Game", "Creator", "Genre", "Players online", "1-day growth %", "7-day growth %", "Robux earnings per month, low", "Robux earnings per month, middle", "Robux earnings per month, high", "$ earnings per month, middle", "Earning rank", "Created", "Likes %", "Visits", "Link"],
     ...rows().map(g => [g.name, g.creator, g.genre, g.playing, g.d1, g.d7, ...g.rev, Math.round(g.rev[1] * D.usd), g.rank, g.created, g.likes, g.visits, `https://www.roblox.com/games/${g.place}`])];
   const a = el("a", { href: URL.createObjectURL(new Blob(["\ufeff" + lines.map(l => l.map(cell).join(",")).join("\r\n")], { type: "text/csv" })), download: `roblox-games-${D.time.slice(0, 10)}.csv` });
   a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
