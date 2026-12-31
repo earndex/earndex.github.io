@@ -27,22 +27,12 @@ def change(points, now, days):
 
 
 def visits_per_day(points, now):
-    """Measured from the visit counter over up to 7 days. Needs at least 20 hours of data."""
+    """(visits a day, hours measured) from the visit counter over up to 7 days, or None before a second snapshot."""
     pts = [p for p in points if p[0] >= now - timedelta(days=7)]
     if len(pts) < 2:
         return None
     hours = (pts[-1][0] - pts[0][0]).total_seconds() / 3600
-    return max(0, pts[-1][2] - pts[0][2]) / hours * 24 if hours >= 20 else None
-
-
-def guess_visits(g, r, now, cfg):
-    """Used only until a day of visits is measured. New games are capped at twice their lifetime daily average."""
-    guess = int(r["playing"]) * cfg["visits_per_day_per_player_online"]
-    if g["created"]:
-        age = max(1, (now.date() - datetime.strptime(g["created"], "%Y-%m-%d").date()).days)
-        if age <= 90:
-            guess = min(guess, int(r["visits"]) / age * 2)
-    return guess
+    return (max(0, pts[-1][2] - pts[0][2]) / hours * 24, hours) if hours >= 0.15 else None
 
 
 def summarise(data, cfg):
@@ -71,7 +61,7 @@ def summarise(data, cfg):
     for gid in latest["playing"]:
         g, r, pts = games[gid], last[gid], points[gid]
         measured = visits_per_day(pts, now)
-        vpd = measured if measured is not None else guess_visits(g, r, now, cfg)
+        vpd, hours = measured or (int(r["playing"]) * cfg["visits_per_day_per_player_online"], 0)
         up, down = int(r["up"]), int(r["down"])
         days = sorted(daily[gid])[-90:]
         out.append({
@@ -80,14 +70,14 @@ def summarise(data, cfg):
             "playing": int(r["playing"]), "visits": int(r["visits"]), "fav": int(r["favorites"]),
             "likes": round(up / (up + down) * 100) if up + down >= 20 else None,
             "d1": change(pts, now, 1), "d7": change(pts, now, 7),
-            "vpd": round(vpd), "measured": measured is not None,
+            "vpd": round(vpd), "measured": hours >= 20, "hours": round(hours, 1),
             "rev": [round(vpd * 30 * rpv[k]) for k in ("low", "mid", "high")],
             "charts": ranks.get(gid, {}), "days": days, "series": [round(mean(daily[gid][d])) for d in days],
         })
     out.sort(key=lambda g: -g["playing"])
     first = min((p[0][0] for p in points.values()), default=now)
     return {"time": latest["time"], "since": first.strftime("%Y-%m-%d"), "target": cfg["target_robux_per_month"],
-            "rpv": rpv, "charts": list(latest["charts"]), "games": out}
+            "rpv": rpv, "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "charts": list(latest["charts"]), "games": out}
 
 
 def build(data=ROOT / "data", dist=ROOT / "dist"):
