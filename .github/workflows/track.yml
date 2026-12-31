@@ -2,12 +2,8 @@ name: Track Roblox games
 
 on:
   schedule:
-    - cron: "17 * * * *" # every hour
+    - cron: "17 */6 * * *" # backup: restarts the hourly chain below if it ever stops
   workflow_dispatch: # adds a "Run workflow" button
-
-concurrency:
-  group: track
-  cancel-in-progress: false
 
 permissions:
   contents: read
@@ -16,6 +12,9 @@ jobs:
   collect:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    concurrency:
+      group: track
+      cancel-in-progress: false
     permissions:
       contents: write
     steps:
@@ -55,3 +54,20 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  # GitHub's own timer can be hours late on new projects, so each update starts the next one.
+  # The "hourly-timer" environment holds this job for 55 minutes without using a machine.
+  next:
+    needs: collect
+    if: always()
+    runs-on: ubuntu-latest
+    environment: hourly-timer
+    concurrency:
+      group: next-update # only the newest update keeps a timer, so chains never multiply
+      cancel-in-progress: true
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run track.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
+        env:
+          GH_TOKEN: ${{ github.token }}
