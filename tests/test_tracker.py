@@ -38,7 +38,7 @@ class FakeRoblox:
         if u.path.endswith("/icons"):
             return {"data": [{"targetId": i, "imageUrl": f"https://x/{i}.png"} for i in ids]}
         return {"data": [{"id": i, "rootPlaceId": i * 10, "name": f"Game {i}", "description": "Grow a garden. " * 100, "creator": {"name": "Dev"}, "playing": int(1000 * i * (1 + (hours >= 264))),
-                          "visits": int(1_000_000 + hours * 1000 * i), "favoritedCount": 5, "created": "2026-12-01T00:00:00Z", "updated": "2026-12-30T00:00:00Z",
+                          "visits": int(100_000_000 + hours * 1000 * i), "favoritedCount": 5, "created": "2026-12-01T00:00:00Z", "updated": "2026-12-30T00:00:00Z",
                           "genre_l1": "Simulation", "genre_l2": None} for i in ids]}
 
 
@@ -95,15 +95,32 @@ class Tracker(unittest.TestCase):
         self.assertEqual(len(about["1"]), 700)
 
     def test_estimates_follow_the_real_earning_ranks(self):
-        paid = {"top_10": 65.7e6, "top_100": 10.8e6, "top_1000": 1.4e6}
-        m = build.earnings_model(paid, 98, [1e6 * i for i in range(1, 1200)])
-        by_rank = [build.estimate(m, r, 0)[1] for r in range(1, 101)]
-        self.assertAlmostEqual(sum(by_rank[:10]) * 12 / 657e6, 1, places=2)
-        self.assertAlmostEqual(sum(by_rank) * 12 / 1080e6, 1, places=2)
-        self.assertEqual(by_rank, sorted(by_rank, reverse=True))
-        low, mid, high = build.estimate(m, None, 5e9)  # hugely busy but unranked
-        self.assertLess(mid, by_rank[97]); self.assertLessEqual(high, m["cap"])
-        self.assertLess(build.estimate(m, None, 1e6)[1], build.estimate(m, None, 2e6)[1])
+        pay = collect.load(build.ROOT / "collector" / "config.json", {})["creator_payouts"]
+        now = pay["latest_quarter_total_usd"] * 4 / pay["total_usd_that_year"]
+        for ranked in (98, 486):
+            m = build.earnings_model(pay, ranked, [1e6 * i for i in range(1, 1200)])
+            by_rank = [build.at_rank(m, r) for r in range(1, 1001)]
+            for n, average in ((10, 65.7e6), (100, 10.8e6), (1000, 1.4e6)):
+                self.assertAlmostEqual(sum(by_rank[:n]) * 12 / (n * average * now), 1, places=3)
+            self.assertEqual(by_rank, sorted(by_rank, reverse=True))
+            low, mid, high = build.estimate(m, None, 5e9)  # hugely busy but unranked
+            self.assertLess(mid, by_rank[ranked - 1]); self.assertLessEqual(high, m["cap"])
+            self.assertLess(build.estimate(m, None, 1e6)[1], build.estimate(m, None, 2e6)[1])
+
+    def test_a_sudden_hit_is_not_held_to_its_slow_week(self):
+        t = lambda h: NOW - timedelta(hours=h)
+        self.assertEqual(build.week_and_pace([(t(1), 9, 14e6), (NOW, 9, 14e6)], 8e6, 14e6, NOW), (14e6, 4))  # new: 4 times its own week
+        self.assertEqual(build.week_and_pace([(t(1), 9, 9e9), (NOW, 9, 9e9)], 1e6, 9e9, NOW), (7e6, 1))  # steady old game
+        self.assertEqual(build.week_and_pace([(t(168), 9, 0), (NOW, 9, 7e6)], 2e6, 9e9, NOW), (7e6, 2))  # measured week
+
+    def test_the_whole_earning_list_is_read(self):
+        def pages(url, tries=5):
+            if "get-sort-content" not in url:
+                return {"sorts": [{"sortDisplayName": "Top Earning", "games": [{"universeId": 7}]}]}
+            more = "pageToken=b" in url
+            return {"sortDisplayName": "Top Earning", "games": [{"universeId": 3 if more else i} for i in (1, 2)], "nextPageToken": "" if more else "b"}
+        with mock.patch.object(collect, "get", pages):
+            self.assertEqual(collect.fetch_charts({"country": "all"})["Top Earning"], [1, 2, 3])
 
     def test_ranks_reach_the_page(self):
         g = self.go(0)
