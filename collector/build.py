@@ -77,7 +77,7 @@ def summarise(data, cfg):
     out.sort(key=lambda g: -g["playing"])
     first = min((p[0][0] for p in points.values()), default=now)
     return {"time": latest["time"], "since": first.strftime("%Y-%m-%d"), "target": cfg["target_robux_per_month"],
-            "rpv": rpv, "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "charts": list(latest["charts"]), "games": out}
+            "rpv": rpv, "cut": cfg["roblox_cut"], "usd": cfg["devex_usd_per_robux"], "vpp": cfg["visits_per_day_per_player_online"], "charts": list(latest["charts"]), "games": out}
 
 
 def build(data=ROOT / "data", dist=ROOT / "dist"):

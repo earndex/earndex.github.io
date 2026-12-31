@@ -1,5 +1,6 @@
 {
   "country": "all",
+  "always_track": [],
   "max_games": 2000,
   "keep_raw_days": 7,
   "search_terms": ["simulator", "tycoon", "obby", "survival", "tower defense", "horror", "incremental", "roleplay", "steal", "grow", "escape", "battlegrounds", "co-op", "lava"],

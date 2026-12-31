@@ -167,7 +167,7 @@ def run(data=ROOT / "data", now=None):
     if not charts:
         sys.exit("Roblox returned no charts. Nothing was saved.")
     log("Charts: " + ", ".join(f"{k} ({len(v)})" for k, v in charts.items()))
-    listed = {g for ids in charts.values() for g in ids}
+    listed = {g for ids in charts.values() for g in ids} | set(cfg.get("always_track", []))
     found = fetch_search(turn(cfg["search_terms"], now, 3))
     old = sorted((int(i) for i in known), key=lambda i: -latest.get("playing", {}).get(str(i), 0))
     ids = list(dict.fromkeys([*sorted(listed), *old, *sorted(found)]))
