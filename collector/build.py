@@ -87,7 +87,7 @@ def build(data=ROOT / "data", dist=ROOT / "dist"):
     # A version on each file name makes browsers load new code straight after an update.
     page = dist / "index.html"
     html = page.read_text("utf-8")
-    for name in ("app.js", "style.css", "icon.svg"):
+    for name in ("app.js", "style.css", "icon.png"):
         html = html.replace(f'"{name}"', f'"{name}?v={hashlib.sha256((dist / name).read_bytes()).hexdigest()[:8]}"')
     page.write_text(html, "utf-8")
     if (data / "latest.json").exists():
