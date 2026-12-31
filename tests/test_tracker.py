@@ -22,6 +22,11 @@ class FakeRoblox:
             if p.get("sortsPageToken"):
                 return {"sorts": []}
             return {"sorts": [{"sortId": "filters", "contentType": "Filters"}, {"sortId": "top", "sortDisplayName": "Top Playing Now", "games": [game(1), game(2)]}], "nextSortsPageToken": "x"}
+        if u.path.endswith("get-sort-content") and p["country"] != "all":
+            self.country_calls = getattr(self, "country_calls", 0) + 1
+            if p["country"] == "de":
+                raise urllib.error.HTTPError(url, 500, "busy", {}, None)
+            return {"appliedFilters": "device=all,age=all,country=" + p["country"], "games": [game(3), game(4 if p["country"] == "jp" else 1)]}
         if u.path.endswith("get-sort-content"):
             return {"sortDisplayName": "Top Earning", "games": [game(2), game(1)]}
         if u.path.endswith("omni-search"):
@@ -60,7 +65,7 @@ class Tracker(unittest.TestCase):
 
     def test_first_run_has_no_invented_trends(self):
         g = self.go(0)
-        self.assertEqual(set(g), {"1", "2", "3"})
+        self.assertEqual(set(g), {"1", "2", "3", "4"})
         self.assertIsNone(g["1"]["d1"]); self.assertIsNone(g["1"]["d7"])
         self.assertFalse(g["1"]["measured"])
         self.assertEqual((g["1"]["vpd"], g["1"]["hours"]), (100000, 0))
@@ -111,6 +116,15 @@ class Tracker(unittest.TestCase):
         cfg = collect.load(build.ROOT / "collector" / "config.json", {})
         m = build.earnings_model(cfg["creator_payouts"], 486, [1e6], cfg["small_game_robux_per_visit"] * 0.0038)
         self.assertAlmostEqual(build.estimate(m, None, 10_000)[1] / 0.0038 / 10_000, 0.45, delta=0.01)
+
+    def test_country_lists(self):
+        self.go(0); calls = self.fake.country_calls
+        self.go(3)
+        self.assertEqual(self.fake.country_calls, calls)  # not asked again within 6 hours
+        page = build.summarise(self.dir, collect.load(build.ROOT / "collector" / "config.json", {}))["countries"]
+        self.assertEqual(page["jp"], {"name": "Japan", "ids": [3, 4]})
+        self.assertNotIn("de", page)  # one country failing leaves the others alone
+        self.assertEqual(page["us"]["ids"], [3, 1])
 
     def test_a_sudden_hit_is_not_held_to_its_slow_week(self):
         t = lambda h: NOW - timedelta(hours=h)
