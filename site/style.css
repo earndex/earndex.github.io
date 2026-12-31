@@ -69,3 +69,11 @@ h3{font-size:16px;margin:24px 0 10px}
   td.phone::before{content:attr(data-l);display:block;font-size:14px;color:var(--soft)}
   dl{grid-template-columns:1fr}
 }
+/* Column labels stay in view while scrolling; so do the filters when there is room. */
+@media(min-width:641px){
+  th{position:sticky;top:0;z-index:2;background:var(--page);border-bottom:0;box-shadow:inset 0 -1px var(--line)}
+}
+@media(min-width:981px) and (min-height:620px){
+  #filters{position:sticky;top:0;z-index:3;background:var(--page);padding:12px 0;height:94px;margin:-12px 0}
+  th{top:94px}
+}
