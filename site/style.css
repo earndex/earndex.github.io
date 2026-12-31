@@ -4,7 +4,7 @@
 [hidden]{display:none!important}
 body{margin:0 auto;max-width:1180px;background:var(--page);color:var(--ink);font:400 16px/1.45 Figtree,system-ui,sans-serif;padding:36px 28px 56px}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:14px;margin-bottom:26px}
-.logo{display:block;flex:none}.title{flex:1 1 230px}
+.title{flex:1 1 230px}
 #calcopen{height:44px;padding:0 16px;border:0;border-radius:8px;background:var(--field);font-weight:600;cursor:pointer}
 #calc{width:min(460px,calc(100vw - 24px))}
 #calc h2{margin:0;font-size:21px}#calc .sub{margin:2px 0 18px;color:var(--soft)}
