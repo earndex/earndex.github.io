@@ -24,6 +24,14 @@ Robux figures are what the creator receives after Roblox's 30% cut. Dollars are 
 
 The creation date is when the game was first made on Roblox, which can be well before launch.
 
+## Look up any game
+
+Type a name or paste a Roblox link in the search box. Games outside the tracked list are looked up live through [RoProxy](https://devforum.roblox.com/t/1508367), a free public relay run by a volunteer, because browsers cannot ask Roblox directly. If it is down, only live lookup stops.
+
+To track a game permanently, add its universe ID to `always_track` in the settings.
+
+The DevEx calculator converts between Robux and dollars at the rates above.
+
 ## Change settings
 
 Edit `collector/config.json`: search terms, how many games to track, the Robux per visit figures and your monthly target.
