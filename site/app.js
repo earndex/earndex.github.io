@@ -36,36 +36,52 @@ const icon = g => https(g.icon) ? el("img", { src: g.icon, alt: "", loading: "la
 const trend = n => n == null ? "na" : n > 0 ? "up" : n < 0 ? "down" : "";
 const usd = n => "$" + compact(n);
 
-const basis = g => g.measured ? "Visits a month, measured" : !g.hours ? "Visits a month, rough guess" : `Visits a month, from the last ${g.hours < 1.5 ? Math.round(g.hours * 60) + " minutes" : Math.round(g.hours) + " hours"}`;
-
-// The sum behind an amount, one line per step.
-function sums(g) {
-  const month = g.vpd * 30, robux = g.rev[1], spent = robux / (1 - D.cut), line = (k, v, c) => el("div", { class: c || "" }, el("dt", {}, k), el("dd", {}, v));
+// The estimate in plain words.
+function explain(g) {
+  const step = (...t) => el("li", {}, ...t), b = t => el("b", {}, t);
   return [
-    el("dl", { class: "sums" },
-      line(basis(g), compact(month)),
-      line("Players spend per visit", `${(D.rpv.mid / (1 - D.cut)).toFixed(2)} Robux`),
-      line("Total player spending", `${compact(spent)} Robux`),
-      line(`Roblox keeps ${Math.round(D.cut * 100)}%`, `− ${compact(spent - robux)} Robux`),
-      line("Creator receives", `${compact(robux)} Robux`, "total"),
-      line(`Cashed out at $${D.usd} each`, usd(robux * D.usd), "total")),
-    el("p", {}, `Likely range: ${compact(g.rev[0])} to ${compact(g.rev[2])} Robux, or ${usd(g.rev[0] * D.usd)} to ${usd(g.rev[2] * D.usd)}. Before tax. Spending per visit is a typical figure, not this game's own.`)];
+    el("p", { class: "lead" }, `About ${usd(g.rev[1] * D.usd)} a month`),
+    el("ol", {},
+      step(b(`${compact(g.vpd * 30)} visits`), " a month"),
+      step("Creator keeps about ", b(`${D.rpv.mid} Robux`), " per visit, after Roblox takes its ", b(`${Math.round(D.cut * 100)}%`)),
+      step(`That is ${compact(g.rev[1])} Robux, cashed out at `, b(`$${D.usd}`), " each")),
+    el("p", { class: "note" }, `Could be anywhere from ${usd(g.rev[0] * D.usd)} to ${usd(g.rev[2] * D.usd)}.` + (g.measured ? "" : " It gets more accurate after a full day of tracking."))];
 }
 const tip = $("tip");
-function hint(node, g) {
+let tipFor = null;
+function hideTip() { tip.hidden = true; if (tipFor) tipFor.setAttribute("aria-expanded", "false"); tipFor = null; }
+function info(g) {
+  const btn = el("button", { type: "button", class: "info", "aria-label": `How ${g.name} earnings are estimated`, "aria-expanded": "false", "aria-describedby": "tip" }, "i");
   const show = () => {
-    tip.replaceChildren(...sums(g)); tip.hidden = false;
-    const r = node.getBoundingClientRect(), t = tip.getBoundingClientRect(), below = r.bottom + 8 + t.height <= innerHeight;
-    tip.style.left = Math.max(12, Math.min(innerWidth - t.width - 12, r.right - t.width)) + "px";
-    tip.style.top = (below ? r.bottom + 8 : Math.max(12, r.top - t.height - 8)) + "px";
+    if (tipFor !== btn) hideTip();
+    tip.replaceChildren(...explain(g)); tip.hidden = false; tipFor = btn; btn.setAttribute("aria-expanded", "true");
+    const r = btn.getBoundingClientRect(), t = tip.getBoundingClientRect(), below = r.bottom + 8 + t.height <= innerHeight;
+    tip.style.left = Math.max(12, Math.min(innerWidth - t.width - 12, r.left + r.width / 2 - t.width / 2)) + "px";
+    tip.style.top = (below ? r.bottom + 6 : Math.max(12, r.top - t.height - 6)) + "px";
   };
-  const hide = () => { tip.hidden = true; };
-  Object.assign(node, { onmouseenter: show, onmouseleave: hide, onfocus: show, onblur: hide, tabIndex: 0 });
-  node.setAttribute("aria-describedby", "tip"); node.classList.add("hint");
-  return node;
+  btn.onpointerenter = e => { if (e.pointerType === "mouse") show(); };
+  btn.onpointerleave = e => { if (e.pointerType === "mouse") hideTip(); };
+  btn.onblur = hideTip;
+  // Tapping works too, and never opens the game behind the icon.
+  btn.onclick = e => { e.stopPropagation(); e.pointerType === "mouse" || tipFor !== btn ? show() : hideTip(); };
+  return btn;
 }
-addEventListener("scroll", () => { tip.hidden = true; }, { passive: true });
-addEventListener("keydown", e => { if (e.key === "Escape") tip.hidden = true; });
+addEventListener("scroll", hideTip, { passive: true });
+addEventListener("keydown", e => { if (e.key === "Escape") hideTip(); });
+
+// Screenshots load only when a game is first opened.
+let shots;
+const loadShots = () => shots ??= fetch("shots.json").then(r => r.ok ? r.json() : {}).catch(() => ({}));
+async function pictures(g, box) {
+  const urls = ((await loadShots())[g.id] || []).filter(https);
+  if (!urls.length) { box.remove(); return; }
+  const main = el("img", { class: "main", src: urls[0], alt: `Screenshot of ${g.name}` });
+  box.replaceChildren(main);
+  if (urls.length > 1) box.append(el("div", { class: "thumbs" }, ...urls.map((u, i) => {
+    const b = el("button", { type: "button", "aria-label": `Show picture ${i + 1}`, "aria-pressed": String(!i), onclick: () => { main.src = u; for (const x of b.parentNode.children) x.setAttribute("aria-pressed", String(x === b)); } }, el("img", { src: u, alt: "" }));
+    return b;
+  })));
+}
 
 const money = g => (g.measured ? "" : "about ") + compact(g.rev[1]);
 
@@ -77,8 +93,8 @@ function draw() {
     el("td", {}, el("button", { type: "button", class: "game" }, icon(g), el("span", {}, el("span", { class: "n" }, g.name), el("span", { class: "s" }, g.genre)))),
     el("td", { class: "phone big", "data-l": "Players online" }, full(g.playing)),
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
-    el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, hint(el("span", { class: "big" }, money(g)), g)),
-    el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, hint(el("span", { class: "big" }, usd(g.rev[1] * D.usd)), g)),
+    el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big" }, money(g))),
+    el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big" }, usd(g.rev[1] * D.usd)), info(g))),
     el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
     el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));
@@ -113,16 +129,20 @@ function lineChart(g) {
 }
 
 function open(g) {
-  tip.hidden = true;
+  hideTip();
+  const shotBox = el("div", { class: "shots" });
+  pictures(g, shotBox);
   const fact = (k, v) => el("div", {}, el("dt", {}, k), el("dd", {}, v)), label = () => saved.has(g.id) ? "Remove from saved" : "Save";
   const save = el("button", { type: "button", onclick: () => { saved.has(g.id) ? saved.delete(g.id) : saved.add(g.id); try { localStorage.setItem("saved", JSON.stringify([...saved])); } catch {} save.textContent = label(); draw(); } }, label());
   $("pbody").replaceChildren(
     el("div", { class: "ptop" }, icon(g), el("div", {}, el("h2", { id: "pname" }, g.name), el("p", {}, `By ${g.creator || "unknown creator"}`), el("p", {}, g.genre + (g.sub ? `, ${g.sub}` : "")))),
-    el("div", { class: "money" }, el("h3", {}, "Estimated monthly earnings"), ...sums(g)),
+    shotBox,
+    el("div", { class: "money" }, el("h3", {}, "Estimated earnings"), ...explain(g)),
     el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
     el("h3", {}, "Players over time"), lineChart(g),
     el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close")));
   $("panel").showModal();
+  $("panel").scrollTop = 0;
 }
 
 function csv() {
