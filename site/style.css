@@ -78,7 +78,7 @@ h3{font-size:16px;margin:24px 0 10px}
   td.phone::before{content:attr(data-l);display:block;font-size:14px;color:var(--soft)}
   dl{grid-template-columns:1fr}
 }
-#tip{position:fixed;z-index:10;width:min(310px,calc(100vw - 24px));background:var(--tint);border:1px solid var(--tintline);border-radius:12px;padding:12px 18px 14px;box-shadow:0 10px 30px rgba(15,20,32,.2);font-size:15px;pointer-events:none}
+#tip{position:fixed;z-index:10;width:min(350px,calc(100vw - 24px));background:var(--tint);border:1px solid var(--tintline);border-radius:12px;padding:12px 18px 14px;box-shadow:0 10px 30px rgba(15,20,32,.2);font-size:15px;pointer-events:none}
 .amount{display:inline-flex;align-items:center;gap:7px}
 .info{position:relative;width:19px;height:19px;flex:none;border:0;border-radius:50%;padding:0;background:var(--field);color:var(--soft);font-size:12px;font-weight:700;line-height:19px;cursor:help}
 .info::after{content:"";position:absolute;inset:-12px}
@@ -86,7 +86,7 @@ h3{font-size:16px;margin:24px 0 10px}
 .usd{color:var(--up)}.robux{color:var(--blue)}
 dl.est{display:block;margin:0 0 10px}
 dl.est div{padding:8px 0;border-color:var(--tintline);align-items:baseline}
-dl.est dt{color:var(--ink)}dl.est dd{font-size:17px;font-weight:700}
+dl.est dt{color:var(--ink)}dl.est small{display:inline-block;white-space:nowrap;font-size:14px;color:var(--soft)}dl.est dd{white-space:nowrap;font-size:17px;font-weight:700}
 .note{margin:0;font-size:14px;color:var(--soft)}.note+.note{margin-top:4px}
 .money h3{margin:0 0 4px;font-weight:500;font-size:14px;color:var(--soft)}
 .about{margin:16px 0 0;min-height:1.5em}

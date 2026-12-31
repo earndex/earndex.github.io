@@ -86,12 +86,12 @@ const usd = n => "$" + compact(n);
 
 // The estimate as three rows, then one sentence on how it works.
 function explain(g) {
-  const row = (k, v, c) => el("div", {}, el("dt", {}, k), el("dd", { class: c }, v));
+  const row = (k, v, c, how) => el("div", {}, el("dt", {}, k + " ", how ? el("small", {}, `(${how})`) : null), el("dd", { class: c }, v));
   const sure = g.measured ? "" : !g.hours ? " Rough guess from the players online right now." : " Gets more accurate after a full day of tracking.";
   return [
-    el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", robux(g.rev[1]), "robux"), row("In dollars", usd(g.rev[1] * D.usd), "usd")),
+    el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", robux(g.rev[1]), "robux", `after ${Math.round(D.cut * 100)}% cut`), row("In dollars", usd(g.rev[1] * D.usd), "usd", `1 Robux = $${D.usd}`)),
     el("p", { class: "note" }, `Likely between ${usd(g.rev[0] * D.usd)} and ${usd(g.rev[2] * D.usd)}.${sure}`),
-    el("p", { class: "note" }, `Assumes ${D.rpv.mid} Robux per visit after Roblox's ${Math.round(D.cut * 100)}% cut, and $${D.usd} per Robux.`)];
+    el("p", { class: "note" }, `Assumes creators keep about ${D.rpv.mid} Robux per visit.`)];
 }
 const tip = $("tip");
 let tipFor = null;
