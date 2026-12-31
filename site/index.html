@@ -7,37 +7,40 @@
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
   <h1>Roblox game tracker</h1>
-  <p id="fresh" role="status">Loading the latest snapshot</p>
+  <p id="fresh" role="status">Loading</p>
 </header>
-<nav id="views" aria-label="Views"></nav>
-<p id="hint"></p>
 <form id="filters" onsubmit="return false">
-  <label class="grow">Search<input id="q" type="search" placeholder="Game or creator"></label>
-  <label>Genre<select id="genre"><option value="">Any genre</option></select></label>
-  <label>Players from<input id="min" type="number" min="0" inputmode="numeric" placeholder="0"></label>
-  <label>Players to<input id="max" type="number" min="0" inputmode="numeric" placeholder="Any"></label>
-  <label>Created within<select id="age"><option value="">Any time</option><option value="30">30 days</option><option value="60">60 days</option><option value="180">6 months</option><option value="365">1 year</option></select></label>
-  <button type="button" id="clear">Clear filters</button>
-  <button type="button" id="csv">Download CSV</button>
+  <label class="search"><span>Search</span><input id="q" type="search" placeholder="Game or creator"></label>
+  <label><span>Genre</span><select id="genre"><option value="">All genres</option></select></label>
+  <label><span>Players online</span><select id="players">
+    <option value="">Any number</option><option value="0-500">Under 500</option><option value="500-2000">500 to 2,000</option><option value="2000-10000">2,000 to 10,000</option><option value="10000-">Over 10,000</option></select></label>
+  <label><span>Monthly Robux (est.)</span><select id="earn">
+    <option value="">Any amount</option><option value="0-100000">Under 100K</option><option value="100000-1000000">100K to 1M</option><option value="1000000-10000000">1M to 10M</option><option value="10000000-">Over 10M</option></select></label>
+  <label><span>Created</span><select id="age">
+    <option value="">Any time</option><option value="30">Last 30 days</option><option value="60">Last 60 days</option><option value="180">Last 6 months</option><option value="365">Last year</option></select></label>
+  <label><span>Sort by</span><select id="sort"></select></label>
 </form>
+<div id="bar">
+  <p id="count" aria-live="polite"></p>
+  <button type="button" id="clear" class="link" hidden>Clear filters</button>
+  <label class="check"><input type="checkbox" id="saved">Saved only</label>
+  <button type="button" id="csv" class="link">Download list</button>
+</div>
 <main>
-  <div class="scroll"><table>
-    <caption class="sr">Tracked Roblox games</caption>
+  <table>
+    <caption class="sr">Roblox games</caption>
     <thead><tr id="head"></tr></thead><tbody id="body"></tbody>
-  </table></div>
+  </table>
   <p id="empty" hidden></p>
-  <button type="button" id="more" hidden>Show 100 more</button>
+  <button type="button" id="more" hidden>Show more games</button>
 </main>
-<footer>
-  <p><b>Real:</b> players, visits, likes, creation dates and chart positions come from Roblox. The creation date can be earlier than the public launch.</p>
-  <p><b>Estimated:</b> Robux a month. Roblox does not publish earnings, so this is visits multiplied by typical Robux per visit. A real game can fall outside the range.</p>
-</footer>
+<footer>Players, likes, dates and earning rank come from Roblox. Monthly earnings are estimates in Robux, because Roblox does not publish them. Real earnings can be several times higher or lower.</footer>
 <dialog id="panel" aria-labelledby="pname"><div id="pbody"></div></dialog>
 <script src="app.js"></script>
 </body>
