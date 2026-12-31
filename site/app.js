@@ -160,8 +160,8 @@ async function pictures(g, box) {
 const NS = "http://www.w3.org/2000/svg";
 const svgEl = (t, a, txt) => { const n = document.createElementNS(NS, t); for (const k in a) n.setAttribute(k, a[k]); if (txt != null) n.textContent = txt; return n; };
 function robux(n) {
-  const coin = svgEl("svg", { viewBox: "0 0 20 20", class: "coin", role: "img", "aria-label": "Robux" });
-  coin.append(svgEl("circle", { cx: 10, cy: 10, r: 9.5, fill: "currentColor" }), svgEl("path", { d: "M7.4 14.8V5.4h3.1a2.7 2.7 0 0 1 0 5.4H7.4m3 0 2.9 4", fill: "none", stroke: "var(--page)", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }));
+  const coin = svgEl("svg", { viewBox: "0 0 15 20", class: "coin", role: "img", "aria-label": "Robux" });
+  coin.append(svgEl("ellipse", { cx: 7.5, cy: 10, rx: 7.3, ry: 9.8, fill: "currentColor" }), svgEl("path", { d: "M5.2 14.4V5.6h2.7a2.5 2.5 0 0 1 0 5H5.2m2.6 0 2.4 3.8", fill: "none", stroke: "var(--page)", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round" }));
   return el("span", { class: "coins" }, coin, compact(n));
 }
 

@@ -107,7 +107,7 @@ dl.est dt{color:var(--ink)}dl.est small{display:inline-block;white-space:nowrap;
 /* Anything clickable shows the hand cursor. */
 a,button,select,input[type=checkbox],label:has(input[type=checkbox]),tbody tr{cursor:pointer}
 button:disabled{cursor:default}
-.coins{display:inline-flex;align-items:center;gap:5px}.coin{width:.95em;height:.95em;flex:none}
+.coins{display:inline-flex;align-items:center;gap:5px}.coin{width:.83em;height:1.1em;flex:none;color:#d18b00}
 .growth{min-height:400px}
 .ghead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .ghead{margin:24px 0 10px}.ghead h3{margin:0}.spans{display:flex;gap:2px}.spans button{height:32px;padding:0 10px;border:0;border-radius:7px;background:none;color:var(--soft);font:inherit;font-size:14px}
