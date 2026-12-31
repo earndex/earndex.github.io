@@ -41,8 +41,8 @@ function rows() {
     });
 }
 
-// Shared log scale: 1K to 1B Robux a month.
-const pos = n => Math.max(0, Math.min(100, (Math.log10(Math.max(n, 1)) - 3) / 6 * 100));
+// Shared log scale: 1K to 10B Robux a month.
+const pos = n => Math.max(0, Math.min(100, (Math.log10(Math.max(n, 1)) - 3) / 7 * 100));
 function range(rev) {
   const [a, m, b] = rev.map(pos);
   return el("div", { class: "range", title: `${full(rev[0])} to ${full(rev[2])} Robux a month` },
