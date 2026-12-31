@@ -9,7 +9,7 @@ function el(tag, attrs = {}, ...kids) {
 }
 const compact = n => n == null ? "–" : new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 2 }).format(n);
 const full = n => new Intl.NumberFormat("en").format(n);
-const pct = n => n == null ? "–" : (n > 0 ? "+" : "") + Math.round(n) + "%";
+const pct = n => n == null ? "–" : (Math.round(n) > 0 ? "+" : "") + Math.round(n) + "%";
 const date = s => s ? new Date(s + "T00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "–";
 const https = u => /^https:\/\//.test(u || "") ? u : null;
 const ago = d => d == null ? "–" : d < 1 ? "Today" : d < 14 ? `${d} day${d > 1 ? "s" : ""} ago` : d < 60 ? `${Math.floor(d / 7)} weeks ago` : d < 730 ? `${Math.floor(d / 30.4)} months ago` : `${Math.floor(d / 365)} years ago`;
@@ -31,6 +31,8 @@ let live = null, lookup = 0;
 const relay = async (host, path) => { const r = await fetch(`https://${host}.roproxy.com/${path}`, { credentials: "omit", signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Error(r.status); return r.json(); };
 const linkId = t => (t.match(/roblox\.com\/(?:[a-z-]+\/)?games\/(\d+)/i) || t.match(/[?&]placeId=(\d+)/i) || t.match(/^(\d{6,})$/) || [])[1];
 
+// The same sum as collector/build.py uses for a game outside Roblox's earning ranks.
+const guess = visits => { const m = D.model, mid = m.cap * visits / (visits + m.half); return [mid / 4, mid, Math.min(mid * 4, m.cap)].map(x => Math.round(x / D.usd)); };
 async function fetchGames(ids, likes = {}) {
   const known = new Map(D.games.map(g => [g.id, g])), need = ids.filter(i => !known.has(i));
   if (need.length) {
@@ -40,7 +42,7 @@ async function fetchGames(ids, likes = {}) {
     for (const g of info.data || []) {
       const vpd = (g.playing || 0) * D.vpp, created = (g.created || "").slice(0, 10);
       known.set(String(g.id), { id: String(g.id), live: true, about: g.description || "", name: g.name || "Untitled", place: g.rootPlaceId, creator: g.creator?.name, genre: g.genre_l1 || "Not set", sub: g.genre_l2 || "", created, updated: (g.updated || "").slice(0, 10), icon: pic[g.id],
-        playing: g.playing || 0, visits: g.visits || 0, fav: g.favoritedCount || 0, likes: likes[g.id] ?? null, d1: null, d7: null, vpd, hours: 0, measured: false, rev: ["low", "mid", "high"].map(k => Math.round(vpd * 30 * D.rpv[k])),
+        playing: g.playing || 0, visits: g.visits || 0, fav: g.favoritedCount || 0, likes: likes[g.id] ?? null, d1: null, d7: null, vpd, hours: 0, measured: false, rev: guess(vpd * 30),
         charts: {}, rank: null, age: created ? Math.floor((Date.now() - Date.parse(created)) / 864e5) : null });
     }
   }
@@ -87,11 +89,11 @@ const usd = n => "$" + compact(n);
 // The estimate as three rows, then one sentence on how it works.
 function explain(g) {
   const row = (k, v, c, how) => el("div", {}, el("dt", {}, k + " ", how ? el("small", {}, `(${how})`) : null), el("dd", { class: c }, v));
-  const sure = g.measured ? "" : !g.hours ? " Rough guess from the players online right now." : " Gets more accurate after a full day of tracking.";
+  const m = D.model, sure = g.measured ? "" : !g.hours ? " Rough, from the players online right now." : " Gets better after a full day of tracking.";
   return [
     el("dl", { class: "est" }, row("Visits a month", compact(g.vpd * 30), ""), row("Robux earned", robux(g.rev[1]), "robux", `after ${Math.round(D.cut * 100)}% cut`), row("In dollars", usd(g.rev[1] * D.usd), "usd", `1 Robux = $${D.usd}`)),
-    el("p", { class: "note" }, `Likely between ${usd(g.rev[0] * D.usd)} and ${usd(g.rev[2] * D.usd)}.${sure}`),
-    el("p", { class: "note" }, `Assumes creators keep about ${D.rpv.mid} Robux per visit.`)];
+    el("p", { class: "note" }, `Likely between ${usd(g.rev[0] * D.usd)} and ${usd(g.rev[2] * D.usd)}.${g.rank ? "" : sure}`),
+    el("p", { class: "note" }, g.rank ? `Based on its real earning rank on Roblox, #${g.rank}, and the payouts Roblox publishes.` : m.ranked ? `Not among Roblox's top ${m.ranked} earners, so it makes less than about ${usd(m.cap)}. Its visits decide how much less.` : "Based on its visits.")];
 }
 const tip = $("tip");
 let tipFor = null;
@@ -173,7 +175,7 @@ function draw() {
     growth ? el("td", { class: `phone ${trend(g[growth])}`, "data-l": cols[2] }, pct(g[growth])) : null,
     el("td", { class: "phone", "data-l": "Robux earnings/mo (est.)" }, el("span", { class: "big robux" }, robux(g.rev[1]))),
     el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g))),
-    el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : "–"),
+    el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : D.model.ranked ? `Below ${D.model.ranked}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
     el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));
   let active = $("saved").checked;
@@ -191,64 +193,102 @@ function draw() {
   $("more").hidden = list.length <= shown;
 }
 
-// Growth chart. Roblox does not publish session length, so it is worked out: players online / visits arriving per minute.
+// Growth chart. Every point is a reading taken from Roblox. Session length is not published, so it is worked out
+// from two readings: average players online / visits arriving per minute.
 const minutes = v => v < 10 ? `${v.toFixed(1)} min` : v < 90 ? `${Math.round(v)} min` : `${(v / 60).toFixed(1)} h`;
+const short = n => new Intl.NumberFormat("en", { notation: "compact", maximumSignificantDigits: 4 }).format(n);
 const VIEWS = {
-  players: { tab: "Players", unit: "players online", show: full, axis: compact },
-  session: { tab: "Session time", unit: "average stay", show: minutes, axis: minutes, note: "Estimated from players online and new visits. Roblox does not publish it." },
-  visits: { tab: "Visits", unit: "visits an hour", show: v => full(Math.round(v)), axis: compact },
+  players: { tab: "Players online", show: v => full(Math.round(v)), axis: short },
+  session: { tab: "Average session", show: minutes, axis: v => v < 90 ? `${+v.toFixed(1)} min` : `${+(v / 60).toFixed(1)} h`, note: "Roblox does not publish session time. This is worked out from players online and new visits, so treat it as a close estimate." },
+  visits: { tab: "Visits an hour", show: v => full(Math.round(v)), axis: short },
 };
+const SPANS = [["24h", 1440, "24 hours"], ["7d", 10080, "7 days"], ["30d", 43200, "30 days"], ["all", Infinity, "All"]];
 function measure(history, view) {
   if (view === "players") return history.map(p => [p[0], p[1]]);
-  const out = []; let from = 0;
+  const out = []; let from = 0, online = 0; // online = players x minutes since the last measured point
   for (let i = 1; i < history.length; i++) {
+    online += (history[i][1] + history[i - 1][1]) / 2 * (history[i][0] - history[i - 1][0]);
     const mins = history[i][0] - history[from][0], came = history[i][2] - history[from][2];
     if (mins < 50 || came < 30) continue; // too short or too quiet to measure fairly
-    const span = history.slice(from, i + 1), online = span.reduce((s, p) => s + p[1], 0) / span.length;
-    out.push([history[i][0], view === "visits" ? came / mins * 60 : online * mins / came]);
-    from = i;
+    out.push([history[i][0], view === "visits" ? came / mins * 60 : online / came]);
+    from = i; online = 0;
   }
   return out;
 }
-function growthText(pts) {
-  const first = pts[0][0], last = pts.at(-1)[0], avg = l => l.reduce((s, p) => s + p[1], 0) / l.length;
-  if (last - first < 2880) return [null, "Growth shows after two days of tracking."];
-  const a = avg(pts.filter(p => p[0] <= first + 1440)), b = avg(pts.filter(p => p[0] > last - 1440)), n = a ? (b / a - 1) * 100 : null;
-  return n == null ? [null, ""] : [n, `${pct(n)} since ${new Date(first * 6e4).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`];
+const average = l => l.reduce((s, p) => s + p[1], 0) / l.length;
+// Whole days are compared, so the daily rise and fall in players never looks like growth.
+function growthOf(pts) {
+  const a = pts[0][0], b = pts.at(-1)[0];
+  if (b - a < 2880) return null;
+  const old = average(pts.filter(p => p[0] <= a + 1440)), now = average(pts.filter(p => p[0] > b - 1440));
+  return old ? (now / old - 1) * 100 : null;
+}
+// Round numbers for the scale. It starts at zero unless the line would be squashed flat.
+function scale(pts) {
+  const v = pts.map(p => p[1]), max = Math.max(...v), min = Math.min(...v), base = min > max * 0.6 ? Math.max(0, min - Math.max(max - min, max * 0.1) * 0.3) : 0;
+  const raw = (max - base) / 4 || 1, mag = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 2.5, 5, 10].find(s => s * mag >= raw) * mag, lo = Math.floor(base / step) * step, ticks = [];
+  for (let t = lo; t < max + step; t += step) ticks.push(+t.toPrecision(12));
+  return ticks;
 }
 function lineChart(pts, v) {
-  const W = 560, H = 190, L = 58, B = 26, T = 12, top = Math.max(...pts.map(p => p[1])) * 1.08 || 1, t0 = pts[0][0], t1 = pts.at(-1)[0], short = t1 - t0 < 2880;
-  const x = t => L + (t - t0) / (t1 - t0) * (W - L - 10), y = n => T + (1 - n / top) * (H - T - B);
-  const when = (t, long) => new Date(t * 6e4).toLocaleString("en-GB", short && !long ? { hour: "numeric", minute: "2-digit", hour12: true } : long ? { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true } : { day: "numeric", month: "short" });
-  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${v.tab} from ${v.show(pts[0][1])} to ${v.show(pts.at(-1)[1])}` });
-  for (const n of [0, top / 2, top]) svg.append(svgEl("line", { x1: L, x2: W - 10, y1: y(n), y2: y(n), stroke: "var(--line)" }), svgEl("text", { x: L - 8, y: y(n) + 4, "text-anchor": "end" }, n ? v.axis(n) : "0"));
-  svg.append(svgEl("text", { x: L, y: H - 4 }, when(t0)), svgEl("text", { x: W - 10, y: H - 4, "text-anchor": "end" }, when(t1)));
-  svg.append(svgEl("polyline", { points: pts.map(p => x(p[0]) + "," + y(p[1])).join(" "), fill: "none", stroke: "var(--blue)", "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-  const dot = svgEl("circle", { r: 5, fill: "var(--blue)", stroke: "var(--page)", "stroke-width": 2 }); svg.append(dot);
-  const mark = el("div", { class: "tip", hidden: "" }), box = el("div", { class: "chart" }, svg, mark), put = p => { dot.setAttribute("cx", x(p[0])); dot.setAttribute("cy", y(p[1])); };
+  const phone = innerWidth < 640, W = phone ? 340 : 580, H = phone ? 210 : 250, B = 28, T = 10, R = 12, ticks = scale(pts), L = 14 + Math.max(...ticks.map(t => v.axis(t).length)) * 7.5;
+  const t0 = pts[0][0], t1 = pts.at(-1)[0], y0 = ticks[0], y1 = ticks.at(-1), x = t => L + (t - t0) / (t1 - t0) * (W - L - R), y = n => T + (1 - (n - y0) / (y1 - y0)) * (H - T - B);
+  const text = (t, o) => new Date(t * 6e4).toLocaleString("en-GB", o), clock = { hour: "numeric", minute: "2-digit", hour12: true }, day = { day: "numeric", month: "short" };
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${v.tab}, from ${v.show(pts[0][1])} on ${text(t0, { ...day, ...clock })} to ${v.show(pts.at(-1)[1])} on ${text(t1, { ...day, ...clock })}` });
+  for (const n of ticks) svg.append(svgEl("line", { x1: L, x2: W - R, y1: y(n), y2: y(n), class: "grid" }), svgEl("text", { x: L - 10, y: y(n) + 4, "text-anchor": "end" }, v.axis(n)));
+  const n = phone ? 2 : 4;
+  let last = "";
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + (t1 - t0) * i / n, label = text(t, t1 - t0 < 2880 ? clock : day);
+    if (label !== last) svg.append(svgEl("text", { x: x(t), y: H - 6, "text-anchor": i === 0 ? "start" : i === n ? "end" : "middle" }, label));
+    last = label;
+  }
+  const line = pts.map(p => `${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`);
+  if (!y0) svg.append(svgEl("path", { d: `M${line[0]}L${line.join("L")}L${x(t1)},${y(0)}L${x(t0)},${y(0)}Z`, class: "area" }));
+  svg.append(svgEl("polyline", { points: line.join(" "), class: "line" }));
+  if (pts.length <= 12) for (const p of pts) svg.append(svgEl("circle", { cx: x(p[0]), cy: y(p[1]), r: 2.5, fill: "var(--blue)" }));
+  const guide = svgEl("line", { y1: T, y2: H - B, class: "guide", visibility: "hidden" }), dot = svgEl("circle", { r: 5, class: "dot" });
+  svg.append(guide, dot);
+  const mark = el("div", { class: "tip", hidden: "" }), box = el("div", { class: "chart" }, svg, mark);
+  const put = p => { dot.setAttribute("cx", x(p[0])); dot.setAttribute("cy", y(p[1])); guide.setAttribute("x1", x(p[0])); guide.setAttribute("x2", x(p[0])); };
   put(pts.at(-1));
-  box.onpointermove = e => {
+  box.onpointermove = box.onpointerdown = e => {
     const r = svg.getBoundingClientRect(), at = (e.clientX - r.left) / r.width * W, p = pts.reduce((a, b) => Math.abs(x(b[0]) - at) < Math.abs(x(a[0]) - at) ? b : a);
-    put(p); mark.hidden = false; mark.textContent = `${when(p[0], true)}: ${v.show(p[1])}`; mark.style.left = Math.max(24, Math.min(76, x(p[0]) / W * 100)) + "%";
+    put(p); guide.setAttribute("visibility", "visible"); mark.hidden = false;
+    mark.replaceChildren(el("b", {}, v.show(p[1])), el("span", {}, text(p[0], { ...day, ...clock })));
+    const half = mark.offsetWidth / 2, px = x(p[0]) / W * r.width, py = y(p[1]) / H * r.height, tall = mark.offsetHeight;
+    mark.style.left = Math.max(half, Math.min(r.width - half, px)) + "px"; mark.style.top = (py - tall - 14 < 0 ? py + 14 : py - tall - 14) + "px";
   };
-  box.onpointerleave = () => { mark.hidden = true; put(pts.at(-1)); };
+  box.onpointerleave = () => { mark.hidden = true; guide.setAttribute("visibility", "hidden"); put(pts.at(-1)); };
   return box;
 }
 async function growthChart(g, box) {
-  const plain = t => box.replaceChildren(el("h3", {}, "Growth over time"), el("p", { class: "note" }, t));
+  const head = el("h3", {}, "Growth over time"), plain = t => box.replaceChildren(head, el("p", { class: "note" }, t));
   if (g.live) return plain("This game is not in the tracked list, so there is no history for it.");
   const history = await load(`history/${g.id}.json`);
   if (!Array.isArray(history) || history.length < 2) return plain("The chart starts after the next update.");
-  const body = el("div"), tabs = Object.entries(VIEWS).map(([k, v]) => el("button", { type: "button", onclick: () => pick(k) }, v.tab));
-  function pick(k) {
-    const v = VIEWS[k], pts = measure(history, k);
-    tabs.forEach((b, i) => b.setAttribute("aria-pressed", String(Object.keys(VIEWS)[i] === k)));
-    if (pts.length < 2) return body.replaceChildren(el("p", { class: "note" }, "Not enough visits recorded yet to measure this."));
-    const [n, text] = growthText(pts);
-    body.replaceChildren(el("p", { class: "now" }, el("b", {}, v.show(pts.at(-1)[1])), ` ${v.unit} `, el("span", { class: n == null ? "na" : trend(n) }, text)), lineChart(pts, v), ...(v.note ? [el("p", { class: "note" }, v.note)] : []));
+  const age = history.at(-1)[0] - history[0][0], keys = Object.keys(VIEWS), all = Object.fromEntries(keys.map(k => [k, measure(history, k)]));
+  const spans = SPANS.filter(([, m], i) => m === Infinity ? age > 1440 : age > m); // a range appears once there is more history than it shows
+  let view = "players", span = spans.length ? spans.at(-1)[1] : Infinity;
+  const body = el("div"), cut = k => all[k].filter(p => p[0] >= history.at(-1)[0] - span);
+  const cards = keys.map(k => el("button", { type: "button", onclick: () => { view = k; paint(); } }));
+  const picks = spans.map(([, m, label]) => el("button", { type: "button", onclick: () => { span = m; paint(); } }, label));
+  function paint() {
+    keys.forEach((k, i) => {
+      const pts = cut(k), up = pts.length > 1 ? growthOf(pts) : null;
+      cards[i].setAttribute("aria-pressed", String(k === view));
+      cards[i].replaceChildren(el("span", {}, VIEWS[k].tab), el("b", {}, pts.length ? VIEWS[k].show(pts.at(-1)[1]) : "–"), ...(up == null ? [] : [el("i", { class: trend(Math.round(up)) }, pct(up))]));
+    });
+    picks.forEach((b, i) => b.setAttribute("aria-pressed", String(spans[i][1] === span)));
+    const pts = cut(view), v = VIEWS[view];
+    if (pts.length < 2) return body.replaceChildren(el("p", { class: "note" }, "Not enough readings yet. This fills in over the next few hours."));
+    const val = pts.map(p => p[1]), stat = (k, n) => el("span", {}, k + " ", el("b", {}, v.show(n)));
+    const from = new Date((history[0][0] + 2880) * 6e4).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+    body.replaceChildren(lineChart(pts, v), el("p", { class: "stats" }, stat("Highest", Math.max(...val)), stat("Average", average(pts)), stat("Lowest", Math.min(...val))),
+      ...[v.note, age < 2880 ? `Tracking is new for this game. Growth percentages start on ${from}.` : ""].filter(Boolean).map(t => el("p", { class: "note" }, t)));
   }
-  box.replaceChildren(el("h3", {}, "Growth over time"), el("div", { class: "views" }, ...tabs), body);
-  pick("players");
+  box.replaceChildren(el("div", { class: "ghead" }, head, picks.length > 1 ? el("div", { class: "spans" }, ...picks) : null), el("div", { class: "cards" }, ...cards), body);
+  paint();
 }
 
 function open(g) {
@@ -265,7 +305,7 @@ function open(g) {
     el("div", { class: "ptop" }, icon(g), el("div", {}, el("h2", { id: "pname" }, g.name), el("p", {}, `By ${g.creator || "unknown creator"}`), el("p", {}, g.genre + (g.sub ? `, ${g.sub}` : "")))),
     line, shotBox,
     el("div", { class: "money" }, el("h3", {}, "Estimated monthly earnings"), ...explain(g)),
-    el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
+    el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank} on Roblox` : D.model.ranked ? `Below top ${D.model.ranked}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
     growthBox,
     el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close")));
   $("panel").showModal();
@@ -315,9 +355,9 @@ $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
     $("empty").textContent = "The first snapshot has not been collected. In your GitHub repository, open Actions, choose Track Roblox games, then Run workflow. Refresh this page when it finishes.";
     return;
   }
-  D.cut ??= 0.3; D.usd ??= 0.0038; D.vpp ??= 100;
+  
   const chart = D.charts.find(c => /earning|gross/i.test(c)), now = Date.parse(D.time), hours = (Date.now() - now) / 36e5;
-  for (const g of D.games) { g.age = g.created ? Math.floor((now - Date.parse(g.created)) / 864e5) : null; g.rank = chart ? g.charts[chart] ?? null : null; }
+  for (const g of D.games) { g.age = g.created ? Math.floor((now - Date.parse(g.created)) / 864e5) : null; }
   growth = D.games.some(g => g.d7 != null) ? "d7" : D.games.some(g => g.d1 != null) ? "d1" : null;
   const when = hours < 1 ? "less than an hour ago" : hours < 48 ? `${Math.floor(hours)} hour${hours < 2 ? "" : "s"} ago` : `${Math.floor(hours / 24)} days ago`;
   $("fresh").textContent = `Updated ${when}.` + (hours > 12 ? " This is older than expected. Check the Actions tab on GitHub." : growth ? "" : " Growth figures appear after two days of tracking.");
