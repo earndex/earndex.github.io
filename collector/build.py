@@ -35,6 +35,16 @@ def visits_per_day(points, now):
     return max(0, pts[-1][2] - pts[0][2]) / hours * 24 if hours >= 20 else None
 
 
+def guess_visits(g, r, now, cfg):
+    """Used only until a day of visits is measured. New games are capped at twice their lifetime daily average."""
+    guess = int(r["playing"]) * cfg["visits_per_day_per_player_online"]
+    if g["created"]:
+        age = max(1, (now.date() - datetime.strptime(g["created"], "%Y-%m-%d").date()).days)
+        if age <= 90:
+            guess = min(guess, int(r["visits"]) / age * 2)
+    return guess
+
+
 def summarise(data, cfg):
     games = json.loads((data / "games.json").read_text("utf-8"))
     latest = json.loads((data / "latest.json").read_text("utf-8"))
@@ -61,7 +71,7 @@ def summarise(data, cfg):
     for gid in latest["playing"]:
         g, r, pts = games[gid], last[gid], points[gid]
         measured = visits_per_day(pts, now)
-        vpd = measured if measured is not None else int(r["playing"]) * cfg["visits_per_day_per_player_online"]
+        vpd = measured if measured is not None else guess_visits(g, r, now, cfg)
         up, down = int(r["up"]), int(r["down"])
         days = sorted(daily[gid])[-90:]
         out.append({
