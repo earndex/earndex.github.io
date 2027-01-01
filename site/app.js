@@ -337,7 +337,7 @@ function open(g) {
     el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank} on Roblox` : D.model.ranked ? `Below top ${D.model.ranked}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
     best.length ? el("p", { class: "note best" }, `Ranks highest for spending in ${best.map(b => `${inThe(b.name)} #${b.at}`).join(", ")}.`) : null,
     growthBox,
-    el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close"))].filter(Boolean));
+    el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, el("button", { type: "button", onclick: () => { $("panel").close(); study(g); } }, studied(g) ? "Open my study" : "Study this game"), save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close"))].filter(Boolean));
   $("panel").showModal();
   $("panel").scrollTop = 0;
 }
@@ -410,4 +410,5 @@ $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
   $("more").onclick = () => { shown += 50; draw(); };
   $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
   draw();
+  if (!$("notes").hidden && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) route(); // a note opened before the data arrived now gets live numbers
 })();
