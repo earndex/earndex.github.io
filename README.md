@@ -39,9 +39,11 @@ To track a game permanently, add its universe ID to `always_track` in the settin
 
 The DevEx calculator converts between Robux and dollars at the rates above.
 
-## Notes
+## Notes and sync
 
-Plain notes, on their own in the Notes tab or for one game from the button in its row. Notes and saved games are stored only in the visitor's own browser, so another browser starts empty. Download file and Load file in the Notes tab move them across. Nothing is sent to GitHub or anywhere else.
+Plain notes, on their own in the Notes tab or for one game from the button in its row. Notes and saved games are stored in the visitor's own browser.
+
+Sync is optional. Each visitor can connect their own private GitHub project with an access key limited to that project (Contents: read and write). The browser then keeps `Earndex sync/data.json` there up to date. The key stays in that browser and is sent only to GitHub. Public projects are refused. `site/sync.js` holds all of this.
 
 ## Change settings
 
