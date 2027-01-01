@@ -167,3 +167,16 @@ article h3{font-size:19px;margin:34px 0 12px}
 .addq{display:flex;gap:10px;margin:26px 0}.addq input{flex:1}.addq .soft{flex:none;height:46px}
 @media(max-width:760px){.kinds{grid-template-columns:1fr 1fr}.gfacts{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.nrow{align-items:flex-start}.nside{flex-direction:column;align-items:flex-end}.nacts{width:100%;margin:0}.nacts button{flex:1;padding:0 8px;white-space:nowrap}.gname{flex-wrap:wrap}.gname>b{flex-basis:calc(100% - 60px)}.addq{flex-direction:column}.addq input{flex:none}}
+/* Quick note under a game's row */
+.nbtn{display:inline-grid;place-items:center;width:40px;height:40px;border:0;border-radius:8px;background:none;color:var(--soft)}
+.nbtn svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.nbtn:hover,.nbtn[aria-expanded=true]{background:var(--field);color:var(--ink)}.nbtn.has{color:var(--blue)}.nbtn.has .sheet{fill:var(--tint)}
+tbody .quick,tbody .quick:hover{cursor:default;background:none}
+.quick td{text-align:left;white-space:normal;padding:0 0 16px!important}
+.quick td>div{padding:12px;border-radius:10px;background:var(--field)}
+.quick textarea{display:block;width:100%;min-height:84px;border:0;border-radius:7px;background:var(--page);color:inherit;font:inherit;line-height:1.5;padding:11px 13px;resize:none;overflow:hidden}
+.qacts{display:flex;align-items:center;gap:20px;margin-top:10px}.qacts .note{margin-right:auto}.qacts .link{min-height:40px}.qacts .soft{height:40px;background:var(--ink);color:var(--page)}
+tr:has(+.quick) td{border-bottom-color:transparent}
+@media(max-width:640px){tbody tr{position:relative}td.note-cell{position:absolute;top:14px;right:-8px}td.note-cell::before{display:none}tbody tr .game{padding-right:38px}tbody .quick{display:block;padding:0 0 16px}.quick td:first-child{padding:0!important}tbody tr:has(+.quick){border-bottom-color:transparent}.qacts{gap:14px}}
+@media(min-width:641px) and (max-width:1180px){th,td{padding-left:7px;padding-right:7px}}@media(max-width:1090px){.opt{display:none}}
+@media(min-width:641px) and (max-width:920px){main{overflow-x:auto}}

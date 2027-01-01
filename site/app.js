@@ -192,7 +192,8 @@ function robux(n) {
 }
 
 function draw() {
-  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Robux earnings/mo (est.)", "$ earnings/mo (est.)", places ? "Rank in country" : "Earning rank", "Created", "Likes"];
+  const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Robux earnings/mo (est.)", "$ earnings/mo (est.)", places ? "Rank in country" : "Earning rank", "Created", "Likes", "Note"];
+  closeQuick();
   $("head").replaceChildren(...cols.map(c => el("th", { scope: "col", class: c === "Likes" || c === "Earning rank" ? "opt" : "" }, c)));
   const list = rows();
   $("body").replaceChildren(...list.slice(0, shown).map(g => el("tr", { onclick: () => open(g) },
@@ -203,7 +204,7 @@ function draw() {
     el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g)), el("span", { class: "range" }, span(g))),
     places && !live ? el("td", { class: "phone big", "data-l": "Rank in country" }, `#${rankOf(g)}`) : el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : D.model.ranked ? `Below ${D.model.ranked}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
-    el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"))));
+    el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"), quickCell(g))));
   let active = $("saved").checked;
   for (const k of FIELDS) { const on = $(k).value.trim() !== ""; $(k).classList.toggle("on", on); active ||= on; }
   $("clear").hidden = !active;
@@ -378,6 +379,7 @@ $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
     const r = await fetch("data.json", { cache: "no-cache" });
     if (!r.ok) throw 0;
     D = await r.json();
+    if (document.readyState === "loading") await new Promise(r => addEventListener("DOMContentLoaded", r, { once: true })); // notes.js must be ready first
   } catch {
     $("fresh").textContent = "No data yet";
     for (const n of [$("filters"), $("bar"), document.querySelector("table")]) n.hidden = true;

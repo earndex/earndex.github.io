@@ -15,6 +15,7 @@ const TEMPLATES = {
     "Earning and being found": [["What will it sell, and what problem does each item fix?"], ["What is on the thumbnail?"]],
     "Building it": [["What is the smallest version you could test?"], ["What could make it fail?"]] } },
   video: { name: "Video research", about: "Keep the video link on top and short notes below", link: true, groups: { "": [["Main idea"], ["Notes"], ["What to use"], ["What to double-check"]] } },
+  game: { name: "Game note", hidden: true, about: "", groups: { "": [["Notes"]] } }, // written from a row in the games list
   blank: { name: "Blank note", about: "An empty page", groups: { "": [["Notes"]] } },
 };
 const VERDICTS = ["Not decided", "Build it", "Maybe", "Skip"];
@@ -43,11 +44,13 @@ const answered = n => n.fields.filter(f => f.a.trim()).length;
 const titleOf = n => n.title.trim() || n.game?.name || "Untitled";
 const when = t => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const snapshot = g => ({ id: g.id, name: g.name, place: +g.place || null, icon: https(g.icon), playing: g.playing, rank: g.rank, robux: g.rev[1], dollars: Math.round(g.rev[1] * D.usd), created: g.created, at: Date.now() });
+const blankNote = (kind, g) => ({ id: crypto.randomUUID(), kind, title: g ? g.name : "", link: "", verdict: VERDICTS[0], made: Date.now(), edited: Date.now(), game: g ? snapshot(g) : null,
+    fields: Object.entries(TEMPLATES[kind].groups).flatMap(([group, qs]) => qs.map(([q, hint = ""]) => ({ group, q, hint, a: "", own: false }))) });
+const keep = () => navigator.storage?.persist?.().catch(() => {}); // asks the browser not to clear notes when disk space is low
 function create(kind, g) {
-  const n = { id: crypto.randomUUID(), kind, title: g ? g.name : "", link: "", verdict: VERDICTS[0], made: Date.now(), edited: Date.now(), game: g ? snapshot(g) : null,
-    fields: Object.entries(TEMPLATES[kind].groups).flatMap(([group, qs]) => qs.map(([q, hint = ""]) => ({ group, q, hint, a: "", own: false }))) };
+  const n = blankNote(kind, g);
   if (!store(n)) return flash("This browser is not letting Earndex save notes. Turn off private browsing and try again.");
-  navigator.storage?.persist?.().catch(() => {}); // asks the browser not to clear notes when disk space is low
+  keep();
   location.hash = "note-" + n.id;
 }
 // Called from a game's page: carries on with the study of that game if there is one.
@@ -57,6 +60,46 @@ function study(g) {
   old ? location.hash = "note-" + old.id : create("study", g);
 }
 const studied = g => [...notes.values()].some(n => n.kind === "study" && n.game?.id === g.id);
+
+// A short note for one game, opened under its row in the games list.
+const quickNote = g => [...notes.values()].find(n => n.kind === "game" && n.game?.id === g.id);
+let closeQuick = () => {};
+function quickCell(g) {
+  const b = el("button", { type: "button", class: "nbtn", "aria-expanded": "false" }), page = svgEl("svg", { viewBox: "0 0 20 20", "aria-hidden": "true" });
+  page.append(svgEl("path", { d: "M5 2.8h7.2L16 6.6v10.6H5z", class: "sheet" }), svgEl("path", { d: "M7.8 9.2h5.4M7.8 12.4h5.4" }));
+  b.append(page);
+  const mark = () => { const has = !!quickNote(g); b.classList.toggle("has", has); b.title = has ? "Open note" : "Add note"; b.setAttribute("aria-label", `${b.title} for ${g.name}`); };
+  mark();
+  b.onclick = e => { e.stopPropagation(); const mine = b.getAttribute("aria-expanded") === "true"; closeQuick(); if (!mine) openQuick(g, b, mark); };
+  return el("td", { class: "phone note-cell", onclick: e => e.stopPropagation() }, b);
+}
+function openQuick(g, b, mark) {
+  readAll();
+  let n = quickNote(g), timer, dirty = false;
+  const area = el("textarea", { rows: 3, "aria-label": `Note for ${g.name}`, placeholder: "What works, what is missing, what you would change" }), status = el("span", { class: "note", role: "status" }, n ? `Edited ${when(n.edited)}` : "Saves as you type");
+  area.value = n ? n.fields[0]?.a || "" : "";
+  const fit = () => { area.style.height = "auto"; area.style.height = area.scrollHeight + 2 + "px"; };
+  const write = () => {
+    clearTimeout(timer);
+    if (!dirty) return;
+    dirty = false;
+    if (!area.value.trim() && (!n || n.fields.length < 2)) { // an emptied note is removed
+      if (n) { try { localStorage.removeItem(KEY + n.id); } catch {} notes.delete(n.id); n = null; }
+      status.textContent = "Empty"; return mark();
+    }
+    if (!n) { n = blankNote("game", g); keep(); }
+    n.fields[0].a = area.value; n.edited = Date.now();
+    status.textContent = store(n) ? "Saved" : "Not saved. This browser is not letting Earndex save notes."; mark();
+  };
+  area.oninput = () => { dirty = true; status.textContent = "Saving"; clearTimeout(timer); timer = setTimeout(write, 300); fit(); };
+  const close = () => { write(); row.remove(); b.setAttribute("aria-expanded", "false"); closeQuick = () => {}; flush = () => {}; };
+  const shut = () => { close(); b.focus(); };
+  const row = el("tr", { class: "quick" }, el("td", { colspan: "9" }, el("div", {}, area, el("div", { class: "qacts" }, status, button(studied(g) ? "Open my study" : "Start a full study", () => { close(); study(g); }, "link"), button("Done", shut)))));
+  row.onkeydown = e => { if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) { e.preventDefault(); shut(); } };
+  b.closest("tr").after(row); b.setAttribute("aria-expanded", "true");
+  closeQuick = close; flush = write;
+  fit(); area.focus({ preventScroll: true }); area.setSelectionRange(area.value.length, area.value.length); row.scrollIntoView({ block: "nearest" });
+}
 
 const box = $("notes"), line = $("nmsg");
 let hideFlash;
@@ -115,8 +158,8 @@ function showList() {
   const backup = () => { save(`earndex-notes-${day()}.json`, JSON.stringify({ app: "earndex", notes: all }, null, 1), "application/json"); pref("notesBackup", String(Date.now())); showList(); };
   box.replaceChildren(
     el("div", { class: "nhead" }, el("h2", {}, "Notes"), all.length > 5 ? find : null),
-    el("div", { class: "kinds" }, ...Object.entries(TEMPLATES).map(([k, t]) => el("button", { type: "button", onclick: () => create(k) }, el("b", {}, t.name), el("span", {}, t.about)))),
-    all.length ? list : el("p", { class: "nempty" }, "No notes yet. Choose a template above, or open any game and choose Study this game."),
+    el("div", { class: "kinds" }, ...Object.entries(TEMPLATES).filter(([, t]) => !t.hidden).map(([k, t]) => el("button", { type: "button", onclick: () => create(k) }, el("b", {}, t.name), el("span", {}, t.about)))),
+    all.length ? list : el("p", { class: "nempty" }, "No notes yet. Choose a template above, or use the note button beside any game."),
     el("div", { class: "nfoot" }, el("p", { class: "note" }, `Notes are saved in this browser only. Nobody else can see them, but clearing your browser data deletes them. ${last ? `Last backup: ${when(last)}.` : all.length ? "You have not made a backup yet." : ""}`),
       all.length ? button("Back up notes", backup) : null, button("Restore from backup", () => file.click()), file));
 }
@@ -169,6 +212,7 @@ function showNote(n, reading) {
     title.value = n.title; title.oninput = () => { n.title = title.value; touch(); };
     body.push(title);
     if (t.link) { const l = el("input", { type: "url", placeholder: "https://www.youtube.com/watch?v=", autocomplete: "off" }); l.value = n.link; l.oninput = () => { n.link = l.value.trim(); touch(); }; body.push(el("label", { class: "field" }, el("span", {}, "Video link"), l)); }
+    if (n.kind === "game" && n.game) body.push(gameCard(n));
     if (n.kind === "study") body.push(n.game ? gameCard(n, () => { n.game = null; dirty = true; again(); }) : gamePicker(n, () => { dirty = true; again(); }));
   }
   let group = null;
@@ -193,7 +237,7 @@ function showNote(n, reading) {
 
 let flush = () => {};
 function route() {
-  flush(); flush = () => {};
+  closeQuick(); flush(); flush = () => {};
   const at = location.hash.slice(1), on = at === "notes" || at.startsWith("note-");
   if ($("panel").open) $("panel").close();
   document.body.classList.toggle("noting", on);
