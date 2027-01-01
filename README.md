@@ -33,7 +33,7 @@ The creation date is when the game was first made on Roblox, which can be well b
 
 ## Look up any game
 
-Type a name or paste a Roblox link in the search box. Games outside the tracked list are looked up live through [RoProxy](https://devforum.roblox.com/t/1508367), a free public relay run by a volunteer, because browsers cannot ask Roblox directly. If it is down, only live lookup stops.
+Type a name or paste a Roblox link in the search box. Games outside the tracked list are looked up live through [RoTunnel](https://devforum.roblox.com/t/3809046) or [RoProxy](https://devforum.roblox.com/t/1508367), free public relays run by volunteers, because browsers cannot ask Roblox directly. If one is busy, the other is tried. If both are down, only live lookup stops.
 
 To track a game permanently, add its universe ID to `always_track` in the settings.
 
