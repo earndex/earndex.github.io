@@ -41,7 +41,7 @@ The DevEx calculator converts between Robux and dollars at the rates above.
 
 ## Notes
 
-The Notes tab has templates for game studies, game ideas and video research. Notes are stored only in the visitor's own browser. Nothing is sent to GitHub or anywhere else. Use Back up notes to save a file. The questions are at the top of `site/notes.js`.
+Plain notes, on their own in the Notes tab or for one game from the button in its row. Notes and saved games are stored only in the visitor's own browser, so another browser starts empty. Download file and Load file in the Notes tab move them across. Nothing is sent to GitHub or anywhere else.
 
 ## Change settings
 
