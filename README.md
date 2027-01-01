@@ -39,6 +39,10 @@ To track a game permanently, add its universe ID to `always_track` in the settin
 
 The DevEx calculator converts between Robux and dollars at the rates above.
 
+## Notes
+
+The Notes tab has templates for game studies, game ideas and video research. Notes are stored only in the visitor's own browser. Nothing is sent to GitHub or anywhere else. Use Back up notes to save a file. The questions are at the top of `site/notes.js`.
+
 ## Change settings
 
 Edit `collector/config.json`: search terms, how many games to track and the published creator payouts. Update the payouts when Roblox announces new ones.
