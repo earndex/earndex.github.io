@@ -16,6 +16,7 @@ const ago = d => d == null ? "–" : d < 1 ? "Today" : d < 14 ? `${d} day${d > 1
 
 let D, growth = null, shown = 50, saved = new Set();
 try { saved = new Set(JSON.parse(localStorage.getItem("saved") || "[]")); } catch {}
+const keepSaved = () => { try { localStorage.setItem("saved", JSON.stringify([...saved])); } catch {} };
 
 // label, value to sort by, 1 = smallest first
 const SORTS = {
@@ -193,7 +194,7 @@ function robux(n) {
 
 function draw() {
   const cols = ["Game", "Players online", ...(growth ? [growth === "d7" ? "7-day growth" : "1-day growth"] : []), "Robux earnings/mo (est.)", "$ earnings/mo (est.)", places ? "Rank in country" : "Earning rank", "Created", "Likes", "Note"];
-  closeQuick();
+  closeNote();
   $("head").replaceChildren(...cols.map(c => el("th", { scope: "col", class: c === "Likes" || c === "Earning rank" ? "opt" : "" }, c)));
   const list = rows();
   $("body").replaceChildren(...list.slice(0, shown).map(g => el("tr", { onclick: () => open(g) },
@@ -204,7 +205,7 @@ function draw() {
     el("td", { class: "phone", "data-l": "$ earnings/mo (est.)" }, el("span", { class: "amount" }, el("span", { class: "big usd" }, usd(g.rev[1] * D.usd)), info(g)), el("span", { class: "range" }, span(g))),
     places && !live ? el("td", { class: "phone big", "data-l": "Rank in country" }, `#${rankOf(g)}`) : el("td", { class: "opt" + (g.rank ? "" : " na") }, g.rank ? `#${g.rank}` : D.model.ranked ? `Below ${D.model.ranked}` : "–"),
     el("td", { class: "phone", "data-l": "Created" }, ago(g.age)),
-    el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"), quickCell(g))));
+    el("td", { class: "opt" }, g.likes == null ? "–" : g.likes + "%"), noteCell(g))));
   let active = $("saved").checked;
   for (const k of FIELDS) { const on = $(k).value.trim() !== ""; $(k).classList.toggle("on", on); active ||= on; }
   $("clear").hidden = !active;
@@ -330,7 +331,7 @@ function open(g) {
   const growthBox = el("div", { class: "growth" });
   growthChart(g, growthBox);
   const fact = (k, v) => el("div", {}, el("dt", {}, k), el("dd", {}, v)), label = () => saved.has(g.id) ? "Remove from saved" : "Save";
-  const save = el("button", { type: "button", onclick: () => { saved.has(g.id) ? saved.delete(g.id) : saved.add(g.id); try { localStorage.setItem("saved", JSON.stringify([...saved])); } catch {} save.textContent = label(); draw(); } }, label());
+  const save = el("button", { type: "button", onclick: () => { saved.has(g.id) ? saved.delete(g.id) : saved.add(g.id); keepSaved(); save.textContent = label(); draw(); } }, label());
   $("pbody").replaceChildren(...[
     el("div", { class: "ptop" }, icon(g), el("div", {}, el("h2", { id: "pname" }, g.name), el("p", {}, `By ${g.creator || "unknown creator"}`), el("p", {}, g.genre + (g.sub ? `, ${g.sub}` : "")))),
     line, shotBox,
@@ -338,7 +339,7 @@ function open(g) {
     el("dl", {}, fact("Players online", full(g.playing)), fact("Total visits", compact(g.visits)), fact("Likes", g.likes == null ? "–" : g.likes + "%"), fact("Favorites", compact(g.fav)), fact("Created", date(g.created)), fact("Last updated", date(g.updated)), fact("Earning rank", g.rank ? `#${g.rank} on Roblox` : D.model.ranked ? `Below top ${D.model.ranked}` : "Not ranked"), fact("7-day growth", pct(g.d7))),
     best.length ? el("p", { class: "note best" }, `Ranks highest for spending in ${best.map(b => `${inThe(b.name)} #${b.at}`).join(", ")}.`) : null,
     growthBox,
-    el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, el("button", { type: "button", onclick: () => { $("panel").close(); study(g); } }, studied(g) ? "Open my study" : "Study this game"), save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close"))].filter(Boolean));
+    el("div", { class: "acts" }, g.place ? el("a", { href: `https://www.roblox.com/games/${+g.place}`, target: "_blank", rel: "noopener" }, "Open on Roblox") : null, save, el("button", { type: "button", class: "close", onclick: () => $("panel").close() }, "Close"))].filter(Boolean));
   $("panel").showModal();
   $("panel").scrollTop = 0;
 }
@@ -412,5 +413,4 @@ $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
   $("more").onclick = () => { shown += 50; draw(); };
   $("panel").onclick = e => { if (e.target === $("panel")) $("panel").close(); };
   draw();
-  if (!$("notes").hidden && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName)) route(); // a note opened before the data arrived now gets live numbers
 })();
