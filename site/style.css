@@ -157,3 +157,8 @@ tbody .quick,tbody .quick:hover{cursor:default;background:none}
 @media(max-width:640px){tbody tr{position:relative}td.note-cell{position:absolute;top:14px;right:-8px}td.note-cell::before{display:none}tbody tr .game{padding-right:38px}tbody .quick{display:block;padding:0}.quick td:first-child{padding:0!important}.qacts{gap:14px}}
 @media(min-width:641px) and (max-width:1180px){th,td{padding-left:7px;padding-right:7px}}@media(max-width:1090px){.opt{display:none}}
 @media(min-width:641px) and (max-width:920px){main{overflow-x:auto}}
+#syncnote{margin-left:auto;align-self:center;font-size:14px;color:var(--soft)}#syncnote.down{color:var(--down)}
+.nfile{display:flex;gap:22px}.nfile .link{font-size:14px;color:var(--soft)}
+#syncdlg{width:min(520px,calc(100vw - 24px))}#syncdlg h2{margin:0 0 6px;font-size:21px}#syncdlg p{margin:0 0 12px}#syncdlg ol{margin:0 0 18px;padding-left:22px}#syncdlg li{margin:6px 0}#syncdlg a{color:var(--blue)}
+#syncdlg label{display:grid;gap:5px;margin-bottom:14px}#syncdlg label span{font-size:14px;color:var(--soft)}#syncdlg input{width:100%;height:46px;border:0;border-radius:8px;background:var(--field);padding:0 12px}
+#syncmsg{color:var(--down);min-height:1.5em}#syncdlg .acts{margin-top:8px}#syncdlg .go{background:var(--blue);color:var(--page)}

@@ -3,6 +3,7 @@
 // sent anywhere. One file moves them, with the saved games, to another browser.
 // One entry per note, so two open tabs never overwrite each other's notes.
 const KEY = "note:", notes = new Map();
+let closeNote = () => {}, flush = () => {}, busyNote = () => null; // busyNote: the id of the note being edited
 const when = t => new Date(t).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const str = (v, max = 200000) => typeof v === "string" ? v.slice(0, max) : "";
 
@@ -20,18 +21,22 @@ function clean(n) {
   return { id: n.id, text: body, game: g, made: num(n.made), edited: num(n.edited) };
 }
 function store(n) {
-  try { localStorage.setItem(KEY + n.id, JSON.stringify(n)); notes.set(n.id, n); return true; } catch { return false; }
+  const gone = readJson("gone");
+  if (gone[n.id]) { if (gone[n.id] >= n.edited) n = { ...n, edited: Date.now() + 1 }; delete gone[n.id]; try { localStorage.setItem("gone", JSON.stringify(gone)); } catch {} } // brought back after a delete
+  try { localStorage.setItem(KEY + n.id, JSON.stringify(n)); notes.set(n.id, n); changedHere(); return true; } catch { return false; }
 }
-function drop(n) { try { localStorage.removeItem(KEY + n.id); } catch {} notes.delete(n.id); }
+// The time of a delete is kept, so that sync deletes the note elsewhere too.
+function drop(n) { try { localStorage.removeItem(KEY + n.id); localStorage.setItem("gone", JSON.stringify({ ...readJson("gone"), [n.id]: Math.max(Date.now(), n.edited + 1) })); } catch {} notes.delete(n.id); changedHere(); }
 function readAll() {
   notes.clear();
   try { for (const k of Object.keys(localStorage)) if (k.startsWith(KEY)) { try { const n = clean(JSON.parse(localStorage.getItem(k))); if (n?.text.trim()) notes.set(n.id, n); } catch {} } } catch {}
   // A game has one note. If there are two, the texts are joined, and the spare goes only after the joined one is safely stored.
+  if (busyNote()) return; // not while one of them is being written
   const first = new Map();
-  for (const n of [...notes.values()].sort((a, b) => a.made - b.made)) {
+  for (const n of [...notes.values()].sort((a, b) => a.made - b.made || (a.id < b.id ? -1 : 1))) {
     const a = n.game && first.get(n.game.id);
     if (!a) { if (n.game) first.set(n.game.id, n); continue; }
-    const both = { ...a, text: a.text.includes(n.text) ? a.text : `${a.text}\n\n${n.text}`, edited: Math.max(a.edited, n.edited) };
+    const both = { ...a, text: a.text.includes(n.text) ? a.text : `${a.text}\n\n${n.text}`, edited: Math.max(Date.now(), a.edited + 1, n.edited + 1) };
     if (store(both)) { first.set(n.game.id, both); drop(n); }
   }
 }
@@ -53,10 +58,9 @@ function glide(box, from, to) {
   const a = box.animate([{ height: from + "px", opacity: from ? 1 : 0 }, { height: to + "px", opacity: to ? 1 : 0 }], { duration: calm.matches ? 0 : 260, easing: "cubic-bezier(.3,0,.1,1)", fill: to ? "none" : "forwards" });
   return a.finished.catch(() => {});
 }
-const inView = box => { if (!box.isConnected) return; const r = box.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) box.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }); };
+const inView = box => { if (!box.isConnected) return; const r = box.getBoundingClientRect(); if (r.height < innerHeight && r.bottom > innerHeight) box.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }); };
 
 // The note box, used under a game's row and in the Notes tab. A note opens for reading; Edit makes it editable.
-let closeNote = () => {}, flush = () => {};
 // It is added to `parent` and glides open. `shut` runs as it starts to close, `closed` once it is gone.
 function noteBox(parent, n, game, { changed = () => {}, shut = () => {}, closed = () => {} }) {
   const box = el("div", { class: "nbox" }), wrap = el("div", { class: "nwrap" }, box);
@@ -71,10 +75,12 @@ function noteBox(parent, n, game, { changed = () => {}, shut = () => {}, closed 
     status.textContent = store(n) ? "Saved" : "Not saved. This browser is not letting Earndex save notes.";
     changed();
   };
-  const close = () => { write(); closeNote = flush = () => {}; shut(n); wrap.inert = true; glide(wrap, wrap.offsetHeight, 0).then(() => { wrap.remove(); closed(n); }); };
-  const remove = () => { const old = n; drop(n); n = null; close(); changed(); flash("Note deleted.", () => { store(old); changed(); }); };
+  const close = () => { write(); closeNote = flush = () => {}; busyNote = () => null; changedHere(true); shut(n); wrap.inert = true; glide(wrap, wrap.offsetHeight, 0).then(() => { wrap.remove(); closed(n); }); };
+  const remove = () => { const old = n; drop(n); n = null; close(); changed(); flash("Note deleted.", () => { store(old); changedHere(true); changed(); }); };
   const read = () => box.replaceChildren(linked(n.text), el("div", { class: "qacts" }, el("span", { class: "note" }, `Edited ${when(n.edited)}`), button("Delete", remove), button("Edit", () => { const before = wrap.offsetHeight; edit(); glide(wrap, before, wrap.offsetHeight).then(() => inView(wrap)); }), button("Close", close, "soft")));
   const edit = () => {
+    if (n) n = notes.get(n.id) || n; // sync may have brought a newer text
+    busyNote = () => n?.id || "new";
     area = el("textarea", { rows: 3, "aria-label": game ? `Note for ${game.name}` : "Note", placeholder: game ? "What works, what is missing, what you would change" : "Write your note" });
     status = el("span", { class: "note", role: "status" }, "Saves as you type");
     area.value = n ? n.text : "";
@@ -159,7 +165,7 @@ function showNotes() {
   const add = button("New note", () => { closeNote(); noteBox(fresh, null, null, { shut: n => { if (!n) return; const item = entry(n.id); list.prepend(item); count(); glide(item, 0, item.offsetHeight); } }); }, "soft");
   list.append(...[...notes.values()].sort((a, b) => b.edited - a.edited).map(n => entry(n.id))); count();
   $("notes").replaceChildren(el("div", { class: "nhead" }, el("h2", {}, "Notes"), add), fresh, list, empty,
-    el("div", { class: "nfoot" }, el("p", { class: "note" }, "Notes and saved games stay in this browser only. To use them in another browser, download the file here and load it there."), button("Download file", download), button("Load file", () => file.click()), file));
+    el("div", { class: "nfoot" }, ...syncPanel()), el("div", { class: "nfile" }, button("Download a copy", download), button("Load a copy", () => file.click()), file));
 }
 
 function route() {
@@ -177,5 +183,6 @@ addEventListener("keydown", e => { if (e.key === "Escape" && !document.querySele
 addEventListener("pagehide", () => flush());
 document.addEventListener("visibilitychange", () => { if (document.hidden) flush(); });
 // A change made in another tab shows up here, unless a note is open.
-addEventListener("storage", e => { if (e.key?.startsWith(KEY) && !document.querySelector(".nbox")) { readAll(); if (!$("notes").hidden) showNotes(); else if (D) draw(); } });
+addEventListener("storage", e => { if (e.key === "saved") { try { saved = new Set(JSON.parse(e.newValue || "[]")); } catch {} }
+  if ((e.key?.startsWith(KEY) || e.key === "saved") && !document.querySelector(".nbox")) { readAll(); if (!$("notes").hidden) showNotes(); else if (D) draw(); } });
 route();

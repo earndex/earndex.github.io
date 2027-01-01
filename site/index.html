@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Earndex: Roblox game earnings and trends</title>
 <meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https: data:; connect-src 'self' https://api.github.com https://*.rotunnel.com https://*.roproxy.com; form-action 'none'; base-uri 'none'">
 <link rel="icon" href="icon.png" type="image/png">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -19,8 +20,8 @@
   <p id="fresh" role="status">Loading</p></div>
   <button type="button" id="calcopen">DevEx calculator</button>
 </header>
-<nav aria-label="Sections"><a href="#" id="tabgames" aria-current="page">Games</a><a href="#notes" id="tabnotes">Notes</a></nav>
-<form id="filters" onsubmit="return false">
+<nav aria-label="Sections"><a href="#" id="tabgames" aria-current="page">Games</a><a href="#notes" id="tabnotes">Notes</a><span id="syncnote"></span></nav>
+<form id="filters">
   <label class="search"><span>Search</span><input id="q" type="search" placeholder="Name or Roblox link" autocomplete="off"></label>
   <label><span>Genre</span><select id="genre"><option value="">All genres</option></select></label>
   <label><span>Country</span><select id="country"><option value="">Worldwide</option></select></label>
@@ -66,7 +67,23 @@
   <p id="cnote" class="note" aria-live="polite"></p>
   <div class="acts"><button type="button" class="close" id="calcclose">Close</button></div>
 </dialog>
+<dialog id="syncdlg" aria-labelledby="synchead"><form id="syncform">
+  <h2 id="synchead">Turn on sync</h2>
+  <p>Notes and saved games are kept in one file in your own private GitHub project. Do this once in each browser.</p>
+  <ol>
+    <li><a href="https://github.com/settings/personal-access-tokens/new?name=Earndex%20sync&amp;description=Notes%20and%20saved%20games&amp;expires_in=365&amp;contents=write" target="_blank" rel="noopener">Create an access key on GitHub</a></li>
+    <li>Under Repository access choose <b>Only select repositories</b>, and pick your private project.</li>
+    <li>Under Permissions check that <b>Contents</b> says Read and write.</li>
+    <li>Choose Generate token, then copy the key and paste it here.</li>
+  </ol>
+  <label><span>Private project</span><input id="srepo" placeholder="name/project" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <label><span>Access key</span><input id="skey" type="password" placeholder="github_pat_" autocomplete="off"></label>
+  <p class="note">The key is stored in this browser and sent only to GitHub. Do not use this on a shared computer.</p>
+  <p id="syncmsg" role="alert"></p>
+  <div class="acts"><button id="syncgo" class="go">Turn on sync</button><button type="button" id="syncno" class="close">Cancel</button></div>
+</form></dialog>
 <script src="app.js"></script>
 <script src="notes.js"></script>
+<script src="sync.js"></script>
 </body>
 </html>

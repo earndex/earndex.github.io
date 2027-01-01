@@ -16,7 +16,23 @@ const ago = d => d == null ? "–" : d < 1 ? "Today" : d < 14 ? `${d} day${d > 1
 
 let D, growth = null, shown = 50, saved = new Set();
 try { saved = new Set(JSON.parse(localStorage.getItem("saved") || "[]")); } catch {}
-const keepSaved = () => { try { localStorage.setItem("saved", JSON.stringify([...saved])); } catch {} };
+const readJson = k => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+let changedHere = () => {}, syncPanel = () => []; // filled in by sync.js
+// The time of each choice is kept too, so that sync knows which one is newer.
+const keepSaved = () => {
+  const at = readJson("savedAt");
+  for (const i of saved) if (!(at[i] > 0)) at[i] = Date.now();
+  for (const i in at) if (at[i] > 0 && !saved.has(i)) at[i] = -Date.now();
+  try { localStorage.setItem("saved", JSON.stringify([...saved])); localStorage.setItem("savedAt", JSON.stringify(at)); } catch {}
+  changedHere(true);
+};
+// Saved games outside the tracked list are looked up when Saved only is ticked.
+let extras = [];
+async function loadExtras() {
+  const known = new Set([...D.games, ...extras].map(g => g.id)), need = [...saved].filter(i => !known.has(i)).slice(0, 50);
+  if (!need.length) return;
+  try { extras.push(...(await fetchGames(need)).filter(g => g.live)); if ($("saved").checked && !live) draw(); } catch { say("Some saved games could not be looked up right now. Try again in a minute."); }
+}
 
 // label, value to sort by, 1 = smallest first
 const SORTS = {
@@ -101,7 +117,7 @@ const searchAll = text => run(async current => {
 function rows() {
   if (live) return live;
   const f = Object.fromEntries(FIELDS.map(k => [k, $(k).value.trim()])), q = linkId(f.q) || /roblox\.com/i.test(f.q) ? "" : f.q.toLowerCase(), [, val, dir] = SORTS[$("sort").value];
-  return D.games.filter(g => (!q || `${g.name} ${g.creator}`.toLowerCase().includes(q)) && (!f.genre || g.genre === f.genre) && (!places || places.has(g.id)) && between(g.playing, f.players) && between(g.rev[1], f.earn)
+  return ($("saved").checked ? [...D.games, ...extras.filter(g => saved.has(g.id))] : D.games).filter(g => (!q || `${g.name} ${g.creator}`.toLowerCase().includes(q)) && (!f.genre || g.genre === f.genre) && (!places || places.has(g.id)) && between(g.playing, f.players) && between(g.rev[1], f.earn)
       && (!f.age || (g.age != null && g.age <= +f.age)) && (!$("saved").checked || saved.has(g.id)))
     .sort((a, b) => { const x = val(a), y = val(b); return x == null || y == null ? (x == null) - (y == null) || b.playing - a.playing : (x - y) * dir || b.playing - a.playing; });
 }
@@ -375,12 +391,15 @@ $("calcopen").onclick = () => { if (!$("crobux").value) $("crobux").value = "1,0
 $("calcclose").onclick = () => $("calc").close();
 $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
 
+$("filters").onsubmit = e => e.preventDefault();
+
 (async () => {
   try {
     const r = await fetch("data.json", { cache: "no-cache" });
     if (!r.ok) throw 0;
-    D = await r.json();
+    const data = await r.json();
     if (document.readyState === "loading") await new Promise(r => addEventListener("DOMContentLoaded", r, { once: true })); // notes.js must be ready first
+    D = data; // set last, because notes.js and sync.js draw the list as soon as D exists
   } catch {
     $("fresh").textContent = "No data yet";
     for (const n of [$("filters"), $("bar"), document.querySelector("table")]) n.hidden = true;
@@ -400,6 +419,7 @@ $("calc").onclick = e => { if (e.target === $("calc")) $("calc").close(); };
   $("country").parentNode.hidden = !Object.keys(D.countries || {}).length;
   $("country").addEventListener("input", () => { setCountry(); if (places) $("sort").value = "rank"; });
   for (const k of [...FIELDS, "sort", "saved"]) $(k).addEventListener("input", () => { live = null; lookup++; say(""); shown = 50; draw(); });
+  $("saved").addEventListener("input", () => { if ($("saved").checked) loadExtras(); });
   $("q").addEventListener("input", () => {
     const t = $("q").value.trim(), id = linkId(t);
     if (id && t.length > 5) openLink(id);
