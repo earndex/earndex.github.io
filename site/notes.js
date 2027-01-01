@@ -47,10 +47,19 @@ function flash(t, undo) {
   hideFlash = setTimeout(() => $("nmsg").hidden = true, 9000);
 }
 
+// Height changes glide instead of jumping. People who ask their device for less motion get them at once.
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+function glide(box, from, to) {
+  const a = box.animate([{ height: from + "px", opacity: from ? 1 : 0 }, { height: to + "px", opacity: to ? 1 : 0 }], { duration: calm.matches ? 0 : 260, easing: "cubic-bezier(.3,0,.1,1)", fill: to ? "none" : "forwards" });
+  return a.finished.catch(() => {});
+}
+const inView = box => { if (!box.isConnected) return; const r = box.getBoundingClientRect(); if (r.bottom > innerHeight || r.top < 0) box.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }); };
+
 // The note box, used under a game's row and in the Notes tab. A note opens for reading; Edit makes it editable.
 let closeNote = () => {}, flush = () => {};
-function noteBox(n, game, { changed, closed }) {
-  const box = el("div", { class: "nbox" });
+// It is added to `parent` and glides open. `shut` runs as it starts to close, `closed` once it is gone.
+function noteBox(parent, n, game, { changed = () => {}, shut = () => {}, closed = () => {} }) {
+  const box = el("div", { class: "nbox" }), wrap = el("div", { class: "nwrap" }, box);
   let timer, dirty = false, area, status;
   const write = () => {
     clearTimeout(timer);
@@ -62,9 +71,9 @@ function noteBox(n, game, { changed, closed }) {
     status.textContent = store(n) ? "Saved" : "Not saved. This browser is not letting Earndex save notes.";
     changed();
   };
-  const close = () => { write(); closeNote = flush = () => {}; box.remove(); closed(); };
+  const close = () => { write(); closeNote = flush = () => {}; shut(n); wrap.inert = true; glide(wrap, wrap.offsetHeight, 0).then(() => { wrap.remove(); closed(n); }); };
   const remove = () => { const old = n; drop(n); n = null; close(); changed(); flash("Note deleted.", () => { store(old); changed(); }); };
-  const read = () => box.replaceChildren(linked(n.text), el("div", { class: "qacts" }, el("span", { class: "note" }, `Edited ${when(n.edited)}`), button("Delete", remove), button("Edit", edit), button("Close", close, "soft")));
+  const read = () => box.replaceChildren(linked(n.text), el("div", { class: "qacts" }, el("span", { class: "note" }, `Edited ${when(n.edited)}`), button("Delete", remove), button("Edit", () => { const before = wrap.offsetHeight; edit(); glide(wrap, before, wrap.offsetHeight).then(() => inView(wrap)); }), button("Close", close, "soft")));
   const edit = () => {
     area = el("textarea", { rows: 3, "aria-label": game ? `Note for ${game.name}` : "Note", placeholder: game ? "What works, what is missing, what you would change" : "Write your note" });
     status = el("span", { class: "note", role: "status" }, "Saves as you type");
@@ -72,12 +81,13 @@ function noteBox(n, game, { changed, closed }) {
     const fit = () => { area.style.height = "auto"; area.style.height = area.scrollHeight + 2 + "px"; };
     area.oninput = () => { dirty = true; status.textContent = "Saving"; clearTimeout(timer); timer = setTimeout(write, 300); fit(); };
     box.replaceChildren(area, el("div", { class: "qacts" }, status, button("Done", close, "soft")));
-    requestAnimationFrame(() => { fit(); area.focus({ preventScroll: true }); area.setSelectionRange(area.value.length, area.value.length); box.scrollIntoView({ block: "nearest" }); });
+    fit(); area.focus({ preventScroll: true }); area.setSelectionRange(area.value.length, area.value.length);
   };
   box.onkeydown = e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); close(); } };
   closeNote = close; flush = write;
+  parent.append(wrap);
   n ? read() : edit();
-  return box;
+  glide(wrap, 0, wrap.offsetHeight).then(() => inView(wrap));
 }
 
 // The note button at the end of each game's row.
@@ -94,8 +104,8 @@ function noteCell(g) {
     if (mine) return;
     readAll();
     const cell = el("td", { colspan: "9" }), row = el("tr", { class: "quick" }, cell);
-    cell.append(noteBox(noteFor(g), g, { changed: mark, closed: () => { row.remove(); b.setAttribute("aria-expanded", "false"); b.focus({ preventScroll: true }); } }));
-    b.closest("tr").after(row); b.setAttribute("aria-expanded", "true"); row.scrollIntoView({ block: "nearest" });
+    b.closest("tr").after(row); b.setAttribute("aria-expanded", "true");
+    noteBox(cell, noteFor(g), g, { changed: mark, shut: () => { b.setAttribute("aria-expanded", "false"); b.focus({ preventScroll: true }); }, closed: () => row.remove() });
   };
   return el("td", { class: "phone note-cell", onclick: e => e.stopPropagation() }, b);
 }
@@ -103,16 +113,31 @@ function noteCell(g) {
 // The Notes tab: every note, newest first. The first line of a plain note is its name.
 function showNotes() {
   const list = el("div"), fresh = el("div");
-  const paint = () => {
-    const all = [...notes.values()].sort((a, b) => b.edited - a.edited);
-    list.replaceChildren(...all.map(n => {
-      const lines = n.text.trim().split("\n").filter(l => l.trim()), item = el("div", { class: "nitem" });
-      const head = el("button", { type: "button", class: "nrow", "aria-expanded": "false" }, n.game && https(n.game.icon) ? el("img", { src: n.game.icon, alt: "", loading: "lazy" }) : null, el("span", {}, el("b", {}, n.game?.name || lines[0]), el("small", {}, (n.game ? lines[0] : lines[1]) || "")), el("small", {}, when(n.edited)));
-      head.onclick = () => { const mine = head.getAttribute("aria-expanded") === "true"; closeNote(); if (mine) return; head.setAttribute("aria-expanded", "true"); item.append(noteBox(notes.get(n.id) || n, n.game, { changed: () => {}, closed: paint })); };
-      item.append(head);
-      return item;
-    }));
-    if (!all.length) list.append(el("p", { class: "nempty" }, "No notes yet. Choose New note, or use the note button beside any game."));
+  const empty = el("p", { class: "nempty" }, "No notes yet. Choose New note, or use the note button beside any game.");
+  const count = () => empty.hidden = notes.size > 0;
+  // Each row updates itself, so the list never jumps while you read or edit.
+  const entry = id => {
+    const item = el("div", { class: "nitem" }), head = el("button", { type: "button", class: "nrow", "aria-expanded": "false" });
+    const fill = () => {
+      const n = notes.get(id);
+      if (!n) return;
+      const lines = n.text.trim().split("\n").filter(l => l.trim());
+      head.replaceChildren(...[n.game && https(n.game.icon) ? el("img", { src: n.game.icon, alt: "", loading: "lazy" }) : null, el("span", {}, el("b", {}, n.game?.name || lines[0]), el("small", {}, (n.game ? lines[0] : lines[1]) || "")), el("small", {}, when(n.edited))].filter(Boolean));
+    };
+    const sync = () => { // after a delete the row glides away, and Undo brings it back
+      count();
+      if (notes.has(id)) { fill(); if (item.hidden) { item.hidden = false; glide(item, 0, item.offsetHeight); } }
+      else if (!item.hidden && !item.querySelector(".nwrap:not([inert])")) glide(item, item.offsetHeight, 0).then(() => { item.hidden = true; item.getAnimations().forEach(a => a.cancel()); });
+    };
+    head.onclick = () => {
+      const mine = head.getAttribute("aria-expanded") === "true", n = notes.get(id);
+      closeNote();
+      if (mine || !n) return;
+      head.setAttribute("aria-expanded", "true");
+      noteBox(item, n, n.game, { changed: sync, shut: () => { head.setAttribute("aria-expanded", "false"); sync(); } });
+    };
+    fill(); item.append(head);
+    return item;
   };
   const file = el("input", { type: "file", accept: ".json,application/json", hidden: "", id: "nfile" });
   file.onchange = async () => {
@@ -131,9 +156,9 @@ function showNotes() {
     const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ app: "earndex", saved: [...saved], notes: [...notes.values()] }, null, 1)], { type: "application/json" })), download: `earndex-${new Date().toLocaleDateString("en-CA")}.json` });
     a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
-  const add = button("New note", () => { closeNote(); fresh.append(noteBox(null, null, { changed: () => {}, closed: paint })); }, "soft");
-  paint();
-  $("notes").replaceChildren(el("div", { class: "nhead" }, el("h2", {}, "Notes"), add), fresh, list,
+  const add = button("New note", () => { closeNote(); noteBox(fresh, null, null, { shut: n => { if (!n) return; const item = entry(n.id); list.prepend(item); count(); glide(item, 0, item.offsetHeight); } }); }, "soft");
+  list.append(...[...notes.values()].sort((a, b) => b.edited - a.edited).map(n => entry(n.id))); count();
+  $("notes").replaceChildren(el("div", { class: "nhead" }, el("h2", {}, "Notes"), add), fresh, list, empty,
     el("div", { class: "nfoot" }, el("p", { class: "note" }, "Notes and saved games stay in this browser only. To use them in another browser, download the file here and load it there."), button("Download file", download), button("Load file", () => file.click()), file));
 }
 
