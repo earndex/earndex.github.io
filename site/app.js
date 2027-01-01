@@ -30,10 +30,25 @@ const here = () => D.countries?.[$("country").value], rankOf = g => places ? pla
 function setCountry() { const c = here(); places = c ? new Map(c.ids.map((id, i) => [String(id), i + 1])) : null; }
 const between = (v, r) => { if (!r) return true; const [a, b] = r.split("-"); return v >= +a && (b === "" || v < +b); };
 
-// Live lookup of any Roblox game. Browsers cannot ask Roblox directly, so this goes through RoProxy,
-// a free public relay. Only the name or game number typed is sent.
+// Live lookup of any Roblox game. Browsers cannot ask Roblox directly, so this goes through RoTunnel or RoProxy,
+// two free public relays. Only the name or game number typed is sent. When one is busy or down, the other is tried.
 let live = null, lookup = 0;
-const relay = async (host, path) => { const r = await fetch(`https://${host}.roproxy.com/${path}`, { credentials: "omit", signal: AbortSignal.timeout(15000) }); if (!r.ok) throw Error(r.status); return r.json(); };
+const RELAYS = ["rotunnel.com", "roproxy.com"];
+async function relay(host, path) {
+  let error;
+  for (const pause of [0, 0, 1500, 3000]) {
+    if (pause) await new Promise(r => setTimeout(r, pause));
+    const site = RELAYS[0];
+    try {
+      const r = await fetch(`https://${host}.${site}/${path}`, { credentials: "omit", signal: AbortSignal.timeout(8000) });
+      if (r.ok) return await r.json();
+      error = Error(r.status);
+      if (r.status === 400 || r.status === 404) break; // the answer is no, so asking again will not help
+    } catch (e) { error = e; }
+    if (RELAYS[0] === site) RELAYS.push(RELAYS.shift()); // start with the other one from now on
+  }
+  throw error;
+}
 const linkId = t => (t.match(/roblox\.com\/(?:[a-z-]+\/)?games\/(\d+)/i) || t.match(/[?&]placeId=(\d+)/i) || t.match(/^(\d{6,})$/) || [])[1];
 
 // The same sum as collector/build.py uses for a game outside Roblox's earning ranks.
@@ -61,7 +76,7 @@ async function run(job, waiting) {
   const mine = ++lookup;
   say(waiting);
   try { const t = await job(() => mine === lookup); if (mine === lookup) say(t); }
-  catch { if (mine === lookup) say("Live lookup is not responding right now. Try again in a minute."); }
+  catch { if (mine === lookup) say("Both lookup services are busy right now. Try again in a minute."); }
 }
 const openLink = place => run(async current => {
   const tracked = D.games.find(g => String(g.place) === place);
